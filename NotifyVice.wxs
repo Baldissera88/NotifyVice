@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="BA572A5E-14A4-4DB6-9692-7BE522826804"
+           Name="NotifyVice"
+           Language="1033"
+           Codepage="1252"
+           Version="0.0.1"
+           Manufacturer="Daniel L. Baldissera"
+           UpgradeCode="EE9B8A6E-EA77-4DC9-AB06-16D2E6DB4A77">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Description="NotifyVice message tool"
+             Comments="Sends messages to Windows devices in Intune" />
+
+    <MajorUpgrade Schedule="afterInstallFinalize" DowngradeErrorMessage="A newer version of NotifyVice is already installed." />
+
+    <!-- A running NotifyVice holds NotifyVice.exe open, so an upgrade or uninstall would stall on files in use.
+         Close it first, as SYSTEM, which also ends a copy running as administrator, before the files are installed.
+         The old version is removed after the installation, because Windows Installer allows no action
+         between InstallInitialize and RemoveExistingProducts (error 2613). -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <CustomAction Id="CloseNotifyVice" Directory="SystemFolder" ExeCommand="taskkill.exe /F /IM NotifyVice.exe" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="CloseNotifyVice" After="InstallInitialize" />
+    </InstallExecuteSequence>
+
+    <Media Id="1" Cabinet="notifyvice.cab" EmbedCab="yes" />
+
+    <Property Id="NETFX4RELEASE">
+      <RegistrySearch Id="NetFx4Release" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Win64="yes" />
+    </Property>
+    <Condition Message="NotifyVice needs .NET Framework 4.5 or later.">Installed OR NETFX4RELEASE</Condition>
+
+    <Icon Id="NotifyVice.ico" SourceFile="NotifyVice.ico" />
+    <Property Id="ARPPRODUCTICON" Value="NotifyVice.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="NotifyVice">
+
+          <Component Id="NotifyViceExe" Guid="BC3F2AC0-DE12-4BAA-848E-6F63870BC60B" Win64="yes">
+            <File Id="NotifyViceExe" Name="NotifyVice.exe" Source="NotifyVice.exe" KeyPath="yes" DefaultVersion="0.0.1.0">
+              <Shortcut Id="StartMenuShortcut"
+                        Directory="ProgramMenuFolder"
+                        Name="NotifyVice"
+                        Description="Sends messages to Windows devices in Intune"
+                        WorkingDirectory="INSTALLDIR" />
+            </File>
+          </Component>
+
+          <Component Id="Registration" Guid="25FD0140-6B04-4BE1-BB54-F9C2B5217553" Win64="yes">
+            <RegistryValue Root="HKLM" Key="Software\NotifyVice" Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+            <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\NotifyVice.exe" Type="string" Value="[INSTALLDIR]NotifyVice.exe" />
+          </Component>
+
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="SystemFolder" />
+    </Directory>
+
+    <Feature Id="Main" Title="NotifyVice" Level="1">
+      <ComponentRef Id="NotifyViceExe" />
+      <ComponentRef Id="Registration" />
+    </Feature>
+  </Product>
+</Wix>
