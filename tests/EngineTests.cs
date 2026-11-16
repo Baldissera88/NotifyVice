@@ -18,6 +18,77 @@ namespace NotifyVice.Tests
             DemoSend();
             DemoGroupsAtCheckIn();
             DemoWithdrawAndDelete();
+            Branding();
+        }
+
+        static System.Drawing.Bitmap Noise(int w, int h)
+        {
+            System.Drawing.Bitmap b = new System.Drawing.Bitmap(w, h);
+            Random r = new Random(7);
+            for (int y = 0; y < h; y += 2)
+                for (int x = 0; x < w; x += 2)
+                    b.SetPixel(x, y, System.Drawing.Color.FromArgb(r.Next(256), r.Next(256), r.Next(256)));
+            return b;
+        }
+
+        static void Branding()
+        {
+            byte[] icon, banner;
+            using (System.Drawing.Bitmap src = Noise(800, 600)) icon = Brand.MakeIcon(src);
+            using (System.Drawing.Bitmap src = Noise(1920, 1080)) banner = Brand.MakeBanner(src);
+            T.Check(icon.Length <= Brand.IconMaxBytes, "icon is small enough: " + icon.Length);
+            T.Check(banner.Length <= Brand.BannerMaxBytes, "banner is small enough: " + banner.Length);
+            using (System.Drawing.Image i = Brand.Load(icon)) T.Check(i.Width == i.Height && i.Width <= Brand.IconSize, "icon is square");
+            using (System.Drawing.Image b = Brand.Load(banner)) T.Check(Math.Abs(b.Width * 180 - b.Height * 364) < b.Width * 2, "banner has the hero shape");
+            T.Check(System.Text.RegularExpressions.Regex.IsMatch(Brand.FileName(icon, ".png"), "^[0-9a-f]{16}\\.png$"), "image file name matches what the script accepts");
+            T.Check(System.Text.RegularExpressions.Regex.IsMatch(Brand.FileName(banner, ".jpg"), "^[0-9a-f]{16}\\.jpg$"), "banner file name matches what the script accepts");
+
+            Message m = Sample();
+            m.Icon = icon;
+            m.Banner = banner;
+            m.BrandName = "Service desk";
+            string script = DeviceScript.For(m);
+            T.Check(script.Length < DeviceScript.MaxLength, "a branded message fits: " + script.Length);
+            T.Check(script.Contains("Save-Image") && script.Contains("placement=\"\"hero\"\"") == false && script.Contains("placement=\"hero\""), "hero image in the notification");
+            int i0 = script.IndexOf("$data = '") + 9;
+            Dictionary<string, object> d = Json.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(script.Substring(i0, script.IndexOf('\'', i0) - i0)))) as Dictionary<string, object>;
+            T.Check(script.Contains("$iconData = '" + Convert.ToBase64String(icon) + "'"), "icon in the script");
+            T.Check(script.Contains("$bannerData = '" + Convert.ToBase64String(banner) + "'"), "banner in the script");
+            T.Equal(Brand.FileName(banner, ".jpg"), Json.Str(d, "bannerFile"), "banner file name in the payload");
+            T.Equal(false, Json.Get(d, "test"), "not a test");
+            Message back = Message.FromJson(m.ToJson());
+            T.Check(back.Icon != null && back.Icon.Length == icon.Length && back.BrandName == "Service desk", "brand kept for reuse");
+            m.Body = new string((char)120, 2000);
+            m.ExpiresUtc = DateTime.UtcNow.AddDays(1);
+            T.Check(DeviceScript.For(m).Length < DeviceScript.MaxLength, "longest branded script length: " + DeviceScript.For(m).Length);
+            T.Equal(0, m.Problems().Count, "longest text with icon and banner still fits");
+
+            string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "nv-brands-" + Guid.NewGuid().ToString("N"));
+            Brand b1 = new Brand();
+            b1.Name = "Service desk";
+            b1.Sender = "Contoso IT";
+            b1.Icon = icon;
+            b1.Banner = banner;
+            b1.Save(root, null);
+            List<Brand> all = Brand.LoadAll(root);
+            T.Equal(1, all.Count, "brand saved");
+            T.Equal("Contoso IT", all[0].Sender, "brand sender");
+            T.Equal(banner.Length, all[0].Banner.Length, "brand banner");
+            Brand b2 = new Brand();
+            b2.Name = "Service desk";
+            bool threw = false;
+            try { b2.Save(root, null); }
+            catch (InvalidOperationException) { threw = true; }
+            T.Check(threw, "two brands cannot have the same name");
+            all[0].Name = "Security";
+            all[0].Save(root, all[0].Folder);
+            all = Brand.LoadAll(root);
+            T.Check(all.Count == 1 && all[0].Name == "Security", "brand renamed");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(all[0].Folder, "icon.png"), "not a picture");
+            T.Check(Brand.LoadAll(root)[0].Icon == null, "a file that is not a picture is ignored");
+            Brand.Remove(all[0].Folder);
+            T.Equal(0, Brand.LoadAll(root).Count, "brand removed");
+            System.IO.Directory.Delete(root, true);
         }
 
         static void JsonRoundTrip()
@@ -67,6 +138,9 @@ namespace NotifyVice.Tests
             w.WaitMinutes = 20;
             string ws = DeviceScript.For(w);
             T.Check(ws.Contains("Show-Window") && ws.Contains("$message.waitMinutes") && ws.Contains("Get-Palette"), "window script");
+            Message tm = w.Copy();
+            tm.Test = true;
+            T.Check(DeviceScript.For(tm).Contains("if (-not $message.test)"), "test messages skip the shown-once check");
             w.Style = "vice";
             T.Equal("vice", Message.FromJson(w.ToJson()).Style, "window style round trip");
             Palette p = Palette.For("vice", false, Severity.Urgent);

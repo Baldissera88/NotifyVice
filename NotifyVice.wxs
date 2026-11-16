@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="BA572A5E-14A4-4DB6-9692-7BE522826804"
+  <Product Id="B4F7E214-6800-4FA9-AA42-DB8961D3CA37"
            Name="NotifyVice"
            Language="1033"
            Codepage="1252"
-           Version="0.0.1"
+           Version="0.0.2"
            Manufacturer="Daniel L. Baldissera"
            UpgradeCode="EE9B8A6E-EA77-4DC9-AB06-16D2E6DB4A77">
 
@@ -43,7 +43,7 @@
         <Directory Id="INSTALLDIR" Name="NotifyVice">
 
           <Component Id="NotifyViceExe" Guid="BC3F2AC0-DE12-4BAA-848E-6F63870BC60B" Win64="yes">
-            <File Id="NotifyViceExe" Name="NotifyVice.exe" Source="NotifyVice.exe" KeyPath="yes" DefaultVersion="0.0.1.0">
+            <File Id="NotifyViceExe" Name="NotifyVice.exe" Source="NotifyVice.exe" KeyPath="yes" DefaultVersion="0.0.2.0">
               <Shortcut Id="StartMenuShortcut"
                         Directory="ProgramMenuFolder"
                         Name="NotifyVice"

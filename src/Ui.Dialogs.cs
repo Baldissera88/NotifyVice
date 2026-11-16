@@ -487,6 +487,7 @@ namespace NotifyVice
             Add(new SectionTitle("Keyboard shortcuts"));
             Add(new KeyTable(false,
                 new string[] { "Ctrl+Enter", "Send the message" },
+                new string[] { "Ctrl+Shift+Enter", "Test the message on this PC" },
                 new string[] { "F5", "Read devices and sent messages again" },
                 new string[] { "Ctrl+F", "Search devices" },
                 new string[] { "Ctrl+T", "Switch tenant" },
@@ -554,6 +555,28 @@ namespace NotifyVice
             Add(logViceRow);
             UpdateLogVice();
 
+            FlatButton bBrandFolder = SmallButton("Browse", delegate
+            {
+                using (FolderBrowserDialog d = new FolderBrowserDialog())
+                {
+                    d.Description = "Choose the folder with the team's brands, such as a synced Teams or OneDrive folder.";
+                    d.SelectedPath = Brand.Root;
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    Prefs.Set("BrandFolder", d.SelectedPath);
+                }
+                UpdateBrandFolder();
+            });
+            FlatButton bBrandReset = SmallButton("Reset", delegate
+            {
+                Prefs.Set("BrandFolder", null);
+                UpdateBrandFolder();
+            });
+            brandRow = new SettingRow(Glyphs2.Folder, "Brand folder", "", new ButtonStrip(bBrandFolder, bBrandReset));
+            brandRow.MonoDesc = true;
+            Add(new SectionTitle("Branding"));
+            Add(brandRow);
+            UpdateBrandFolder();
+
             Add(new SectionTitle("Data"));
             SettingRow store = new SettingRow(Glyphs2.Settings, "Where settings and tenants are stored", Prefs.Location, null);
             store.MonoDesc = true;
@@ -562,6 +585,14 @@ namespace NotifyVice
             SettingRow log = new SettingRow(Glyphs3.History, "Activity log", ActivityLog.FilePath + "\nEverything NotifyVice creates, sends and deletes, with who did it, in the CMTrace format. A copy of each sent message and its devices is kept in the Sent folder next to it.", new ButtonStrip(bFolder));
             log.MonoDesc = true;
             Add(log);
+        }
+
+        readonly SettingRow brandRow;
+
+        void UpdateBrandFolder()
+        {
+            brandRow.Desc = Brand.Root + "\nWhere brands are kept. Choose a synced Teams or OneDrive folder to share the brands with the team.";
+            if (IsHandleCreated) Relayout();
         }
 
         void UpdateLogVice()

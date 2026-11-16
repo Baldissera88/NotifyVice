@@ -34,6 +34,30 @@ A message sent now to groups or all devices is also assigned to run once, so dev
 | Link | An optional button with an https:// link, such as a status page |
 | Show until | Devices that get it later do not show it, and the notification is removed from the notification center then |
 
+## Test on this PC
+
+Write a message and press **Test on this PC** (Ctrl+Shift+Enter) to see it on your own PC, the way a device shows it. NotifyVice runs the same script a device runs, as you, and shows the line the device would report. No tenant or sign-in is needed, so you can try messages, severities, windows and brands before adding a tenant. A test is shown every time, and is not remembered as seen.
+
+From the command line:
+
+```powershell
+.\NotifyVice.exe /test /title "Planned restart" /body "Save your work." /severity warning
+.\NotifyVice.exe /test /window /style vice /brand "Service desk"
+```
+
+## Brands
+
+A brand is a sender name, an icon and a banner, such as **Service desk** or **Security**. Pick one under **Branding** in Compose, and make or change them with **Manage brands**.
+
+| | Notification | Window |
+|---|---|---|
+| Icon | The sender's icon, next to the sender name | Next to the sender name |
+| Banner | Across the top | Across the top, above the severity |
+
+NotifyVice crops and compresses the pictures when you choose them: the icon to 96 x 96 pixels and at most 8 KB, the banner to 728 x 360 pixels (the shape of a notification hero image) and at most 24 KB. The pictures travel inside the remediation script, so a message with both stays under Microsoft's guidance of 64 KB per script. Each device keeps a picture once in `%LOCALAPPDATA%\NotifyVice\Images`.
+
+Brands are kept in `%LOCALAPPDATA%\NotifyVice\Brands`. Set **Brand folder** in Settings to a synced Teams or OneDrive folder, so the whole team uses the same brands.
+
 ## Sent messages
 
 The **Sent** tab lists every message sent from NotifyVice in the tenant, also by other admins, and what each device reported:
@@ -76,8 +100,10 @@ Everything NotifyVice creates, sends, withdraws and deletes is written to `%LOCA
 ```
 NotifyVice.exe                 Open the window
 NotifyVice.exe --demo          Open the window with a sample tenant
+NotifyVice.exe /test           Show a sample message on this PC, as a device would
 NotifyVice.exe /script <file>  Write the script a device runs for a sample message
-  /title <text> /body <text> /severity <information|warning|urgent> /window /style <system|light|dark|vice>
+  /title <text> /body <text> /severity <information|warning|urgent> /window
+  /style <system|light|dark|vice> /brand <name>
 NotifyVice.exe /permissions    List the Microsoft Graph permissions
 ```
 

@@ -10,6 +10,10 @@ NotifyVice 0.0.1 has only run with its demo tenant. The device script has been c
 
 ## 1. The device script on its own
 
+- [ ] Compose, write a message and press Test on this PC: the notification shows, and the status bar shows the line the device would report
+- [ ] Test again: it shows again (a test is not remembered as seen)
+- [ ] Make a brand with an icon and a banner, pick it, and test both a notification and a window. Check the icon next to the sender, the banner on top, and that `%LOCALAPPDATA%\NotifyVice\Images` has one file per picture
+
 - [ ] `NotifyVice.exe /script test.ps1` and then, as a normal user on a device: `powershell.exe -ExecutionPolicy Bypass -File test.ps1`
 - [ ] A notification from "IT" shows, and the script writes `NotifyVice <id>: Shown; user=...`
 - [ ] Run it again: it writes `AlreadyShown` and shows nothing

@@ -29,12 +29,14 @@ namespace NotifyVice
         public static readonly string[][] Help =
         {
             new string[] { "NotifyVice.exe", "Open the window" },
+            new string[] { "/test", "Show a sample message on this PC, as a device would. No tenant is needed" },
             new string[] { "/script <file>", "Write the script a device runs for a sample message, to review or test it" },
-            new string[] { "  /title <text>", "Title of the sample message" },
+            new string[] { "  /title <text>", "Title of the sample message, with /test or /script" },
             new string[] { "  /body <text>", "Text of the sample message" },
             new string[] { "  /severity <level>", "information, warning or urgent" },
             new string[] { "  /window", "Show a window that must be confirmed, instead of a notification" },
             new string[] { "  /style <style>", "Colours of the window: system, light, dark or vice" },
+            new string[] { "  /brand <name>", "Use a brand from the brand folder: sender, icon and banner" },
             new string[] { "/permissions", "List the Microsoft Graph permissions NotifyVice asks for" },
             new string[] { "--demo", "Open the window with a sample tenant" },
         };
@@ -51,7 +53,7 @@ namespace NotifyVice
         public static int Run(string[] args)
         {
             string script = null;
-            bool permissions = false;
+            bool permissions = false, test = false;
             Message m = new Message();
             m.Title = "Test message from NotifyVice";
             m.Body = "This is a test. Nothing needs to be done.";
@@ -78,6 +80,17 @@ namespace NotifyVice
                             if (Array.IndexOf(new string[] { "system", "light", "dark", "vice" }, m.Style) < 0) throw new ArgumentException("Style is system, light, dark or vice.");
                             break;
                         case "permissions": permissions = true; break;
+                        case "test": test = true; break;
+                        case "brand":
+                            string bn = Next(args, ref i);
+                            Brand found = null;
+                            foreach (Brand b in Brand.LoadAll(Brand.Root)) if (string.Equals(b.Name, bn, StringComparison.OrdinalIgnoreCase)) found = b;
+                            if (found == null) throw new ArgumentException("No brand named " + bn + " in " + Brand.Root + ".");
+                            m.BrandName = found.Name;
+                            m.Icon = found.Icon;
+                            m.Banner = found.Banner;
+                            if (found.Sender.Length > 0) m.Sender = found.Sender;
+                            break;
                         case "?":
                         case "h":
                         case "help": Usage(); return 0;
@@ -89,6 +102,12 @@ namespace NotifyVice
                     Console.WriteLine("Delegated Microsoft Graph permissions:");
                     foreach (string p in GraphSession.Permissions) Console.WriteLine("  " + p);
                     return 0;
+                }
+                if (test)
+                {
+                    Receipt r = LocalTest.Run(m);
+                    Console.WriteLine(r.Output.Length > 0 ? r.Output : r.ResultText);
+                    return r.Result == ResultKind.Failed ? 1 : 0;
                 }
                 if (script != null)
                 {

@@ -49,6 +49,11 @@ namespace NotifyVice
         public int WaitMinutes = 15;
         // Colours of the window: system follows the Windows app mode, or light, dark or vice.
         public string Style = "system";
+        public string BrandName = "";
+        public byte[] Icon;
+        public byte[] Banner;
+        // A test on this PC: shown every time, and not remembered as seen.
+        public bool Test;
 
         public List<string> Problems()
         {
@@ -60,6 +65,7 @@ namespace NotifyVice
             if (LinkUrl.Trim().Length > 0 && !IsWebLink(LinkUrl.Trim())) p.Add("The link must start with https:// or http://.");
             if (ExpiresUtc <= DateTime.UtcNow.AddMinutes(5)) p.Add("Show until must be at least 5 minutes from now.");
             if (WaitMinutes < 1 || WaitMinutes > 50) p.Add("Wait for the button between 1 and 50 minutes.");
+            if (p.Count == 0 && DeviceScript.For(this).Length > DeviceScript.MaxLength) p.Add("The message with its icon and banner is too large for a remediation. Shorten the text or use a smaller banner.");
             return p;
         }
 
@@ -82,7 +88,10 @@ namespace NotifyVice
                 "linkUrl", LinkUrl.Trim(),
                 "expires", ExpiresUtc,
                 "waitMinutes", (long)WaitMinutes,
-                "style", Style);
+                "style", Style,
+                "brand", BrandName,
+                "icon", Icon != null ? Convert.ToBase64String(Icon) : "",
+                "banner", Banner != null ? Convert.ToBase64String(Banner) : "");
         }
 
         public static Message FromJson(Dictionary<string, object> d)
@@ -99,9 +108,19 @@ namespace NotifyVice
             long? w = Json.Long(Json.Get(d, "waitMinutes"));
             if (w.HasValue) m.WaitMinutes = (int)w.Value;
             m.Style = Json.Str(d, "style") ?? "system";
+            m.BrandName = Json.Str(d, "brand") ?? "";
+            m.Icon = Bytes(Json.Str(d, "icon"));
+            m.Banner = Bytes(Json.Str(d, "banner"));
             m.Severity = Parse(Json.Str(d, "severity"), Severity.Information);
             m.Display = Parse(Json.Str(d, "display"), Display.Notification);
             return m;
+        }
+
+        static byte[] Bytes(string b64)
+        {
+            if (string.IsNullOrEmpty(b64)) return null;
+            try { return Convert.FromBase64String(b64); }
+            catch (FormatException) { return null; }
         }
 
         static T Parse<T>(string s, T fallback) where T : struct

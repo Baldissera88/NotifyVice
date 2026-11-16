@@ -64,7 +64,12 @@ namespace NotifyVice
         readonly SettingRow rTarget = new SettingRow(Glyphs3.Globe, "", "", null);
         readonly FlatButton bGroups = new FlatButton("Choose groups", Glyphs3.People);
         readonly FlatButton bPickDevices = new FlatButton("Choose devices", Glyphs2.Device);
-        SettingRow rWait, rWhen, rStyle;
+        SettingRow rWait, rWhen, rStyle, rBrand;
+        readonly FlatButton bBrand = new FlatButton("No branding", Glyphs2.Palette);
+        // Brand menu button and Manage brands sit in one strip in the Branding row.
+        readonly FlatButton bBrands = new FlatButton("Manage brands", Glyphs3.Edit);
+        readonly FlatButton bTest = new FlatButton("Test on this PC", Glyphs3.Play);
+        Brand brand;
         readonly PreviewCard preview = new PreviewCard();
         readonly Panel previewHost = new Panel();
         readonly Label previewTitle = new Label();
@@ -281,6 +286,15 @@ namespace NotifyVice
             form.Add(rWait);
             rStyle = new SettingRow(Glyphs2.Palette, "Window style", "System follows light or dark mode on the device. Vice uses the NotifyVice colours.", sStyle);
             form.Add(rStyle);
+            bBrand.Compact = true;
+            bBrand.Click += Safe.Wrap(delegate { BrandMenu(); });
+            bBrands.Compact = true;
+            bBrands.AutoWidth();
+            bBrands.Click += Safe.Wrap(delegate { ManageBrands(); });
+            themed.Add(bBrand);
+            themed.Add(bBrands);
+            rBrand = new SettingRow(Glyphs2.Palette, "Branding", "", new ButtonStrip(bBrand, bBrands));
+            form.Add(rBrand);
             form.Add(new EditorRow("Sender", "Shown as the sender of the notification or the title of the window.", tSender, tSender.PreferredHeight));
             form.Add(new EditorRow("Link", "Optional. A button text and an https:// link, such as a status page or an article.", link, tLinkUrl.PreferredHeight));
             form.Add(new SettingRow(Glyphs2.Calendar, "Show until", "Devices that get the message later do not show it, and the notification is removed from the notification center then.", dUntil));
@@ -319,12 +333,22 @@ namespace NotifyVice
             bSend.Click += Safe.Wrap(delegate { Send(); });
             bNew.Dock = DockStyle.Left;
             bNew.Click += Safe.Wrap(delegate { NewMessage(null); });
+            bTest.Dock = DockStyle.Left;
+            bTest.Click += Safe.Wrap(delegate { TestHere(); });
+            Tip(bTest, "Show the message on this PC, the way a device shows it. No tenant or sign-in is needed");
+            themed.Add(bTest);
+            Panel tgap = new Panel();
+            tgap.Dock = DockStyle.Left;
+            tgap.Width = Dpi.S(8);
             Tip(bSend, "Check and send the message (Ctrl+Enter)");
             Tip(bNew, "Start again with an empty message");
             themed.Add(bSend);
             themed.Add(bNew);
             buttons.Controls.Add(bSend);
+            buttons.Controls.Add(bTest);
+            buttons.Controls.Add(tgap);
             buttons.Controls.Add(bNew);
+            bars.Add(tgap);
             actions.Controls.Add(sendNote);
             actions.Controls.Add(buttons);
             previewHost.Padding = new Padding(Dpi.S(16), Dpi.S(4), Dpi.S(16), Dpi.S(16));
@@ -776,7 +800,7 @@ namespace NotifyVice
             UpdateHeader();
             if (t == null)
             {
-                Banner("Add a tenant to start. NotifyVice signs in to each tenant with Microsoft Graph when you use it.", false, "Add tenant", Glyphs3.Add, delegate { ManageTenants(); });
+                Banner("Add a tenant to send messages. You can already write a message and test it on this PC.", false, "Add tenant", Glyphs3.Add, delegate { ManageTenants(); });
                 Status("No tenant yet.");
             }
             else if (Api == null)
@@ -1050,6 +1074,16 @@ namespace NotifyVice
             sSeverity.Selected = (int)m.Severity;
             sDisplay.Selected = (int)m.Display;
             nWait.Value = Math.Max(1, Math.Min(50, m.WaitMinutes));
+            if (from != null && (from.Icon != null || from.Banner != null || from.BrandName.Length > 0))
+            {
+                Brand b = new Brand();
+                b.Name = from.BrandName.Length > 0 ? from.BrandName : "As sent";
+                b.Sender = from.Sender;
+                b.Icon = from.Icon;
+                b.Banner = from.Banner;
+                UseBrand(b, false);
+            }
+            else if (from == null) UseBrand(FindBrand(Prefs.Get("Brand", null)), false);
             int si = Array.IndexOf(Styles, from != null ? m.Style : Prefs.Get("WindowStyle", "system"));
             sStyle.Selected = si < 0 ? 0 : si;
             DateTime until = DateTime.Now.AddHours(Prefs.GetInt("ExpiryHours", 24, 1, 24 * 30));
@@ -1070,6 +1104,12 @@ namespace NotifyVice
             m.Display = (Display)sDisplay.Selected;
             m.WaitMinutes = (int)nWait.Value;
             m.Style = Styles[sStyle.Selected];
+            if (brand != null)
+            {
+                m.BrandName = brand.Name;
+                m.Icon = brand.Icon;
+                m.Banner = brand.Banner;
+            }
             m.ExpiresUtc = dUntil.Value.ToUniversalTime();
             return m;
         }
@@ -1138,16 +1178,106 @@ namespace NotifyVice
         {
             Message m = ReadMessage();
             preview.Message = m;
+            preview.SetImages(m.Icon, m.Banner);
             preview.Invalidate();
             List<string> problems = m.Problems();
             Target t = ReadTarget();
-            if (tenant == null) sendNote.Text = "Add a tenant first.";
-            else if (Api == null) sendNote.Text = "Sign in to " + tenant.Label + " first.";
+            if (tenant == null) sendNote.Text = problems.Count > 0 ? problems[0] : "Test it on this PC. Add a tenant to send it.";
+            else if (Api == null) sendNote.Text = problems.Count > 0 ? problems[0] : "Test it on this PC. Sign in to " + tenant.Label + " to send it.";
             else if (problems.Count > 0) sendNote.Text = problems[0];
             else if (t.IsEmpty) sendNote.Text = t.Kind == TargetKind.Groups ? "Choose one or more groups." : "Select devices on the Devices tab.";
             else sendNote.Text = "To " + t.Describe() + " in " + Api.Label + (sWhen.Selected == 1 && t.Kind != TargetKind.Devices ? ", at next check-in." : ", now.");
             sendNote.ForeColor = Api != null && problems.Count == 0 && !t.IsEmpty ? theme.Text2 : theme.Text3;
             bSend.Enabled = !busy;
+            bTest.Enabled = !testing;
+        }
+
+        Brand FindBrand(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (Brand b in Brand.LoadAll(Brand.Root)) if (string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)) return b;
+            return null;
+        }
+
+        void UseBrand(Brand b, bool remember)
+        {
+            brand = b;
+            if (remember) Prefs.Set("Brand", b != null ? b.Name : null);
+            if (b != null && b.Sender.Length > 0) tSender.Text = b.Sender;
+            bBrand.Text = b != null ? b.Name : "No branding";
+            bBrand.AutoWidth();
+            ButtonStrip strip = bBrand.Parent as ButtonStrip;
+            if (strip != null)
+            {
+                // Not Fit(): it skips controls that are not visible yet, which is all of them before the window shows.
+                bBrand.Location = new Point(0, 0);
+                bBrands.Location = new Point(bBrand.Width + Dpi.S(8), 0);
+                strip.Size = new Size(bBrands.Right, Math.Max(bBrand.Height, bBrands.Height));
+            }
+            rBrand.Desc = b == null ? "Pick a brand to add the team's icon and banner. Make brands with Manage brands." : b.Describe() + ".";
+            rBrand.PerformLayout();
+            form.Relayout();
+            UpdatePreview();
+        }
+
+        void BrandMenu()
+        {
+            ContextMenuStrip m = Menus.New(theme);
+            ToolStripMenuItem none = Menus.Add(m, "No branding", delegate { UseBrand(null, true); });
+            none.Checked = brand == null;
+            List<Brand> list = Brand.LoadAll(Brand.Root);
+            if (list.Count > 0) Menus.Separator(m);
+            foreach (Brand b in list)
+            {
+                Brand x = b;
+                ToolStripMenuItem item = Menus.Add(m, x.Name, delegate { UseBrand(x, true); });
+                item.Checked = brand != null && string.Equals(brand.Name, x.Name, StringComparison.OrdinalIgnoreCase);
+            }
+            Menus.Separator(m);
+            Menus.Add(m, "Manage brands…", delegate { ManageBrands(); });
+            m.Show(bBrand, new Point(0, bBrand.Height));
+        }
+
+        void ManageBrands()
+        {
+            using (BrandsDialog d = new BrandsDialog(theme))
+            {
+                d.ShowDialog(this);
+                if (!d.Changed) return;
+            }
+            UseBrand(brand != null ? FindBrand(brand.Name) : null, false);
+        }
+
+        bool testing;
+
+        void TestHere()
+        {
+            if (testing) return;
+            Message m = ReadMessage();
+            List<string> problems = m.Problems();
+            if (problems.Count > 0)
+            {
+                MessageBox.Show(this, string.Join("\n", problems.ToArray()), "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            testing = true;
+            bTest.Enabled = false;
+            Status(m.Display == Display.Window ? "Showing the window on this PC. Press the button in it, or wait " + m.WaitMinutes + " minutes…" : "Showing the notification on this PC…");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Receipt r = null;
+                Exception err = null;
+                try { r = LocalTest.Run(m); }
+                catch (Exception ex) { err = ex; }
+                Ui(delegate
+                {
+                    testing = false;
+                    bTest.Enabled = true;
+                    if (err != null) Status("The test did not run: " + err.Message);
+                    else if (r.Result == ResultKind.Failed) Status("The test failed on this PC: " + Txt.Short(r.Output, 300));
+                    else Status("Test on this PC: " + r.ResultText + ". The device would report: " + Txt.Short(r.Output, 200));
+                });
+            });
         }
 
         void ChooseGroups()
@@ -1501,6 +1631,7 @@ namespace NotifyVice
                 };
                 d.ShowDialog(this);
             }
+            UseBrand(brand != null ? FindBrand(brand.Name) : null, false);
             ComposeChanged();
         }
 
@@ -1520,6 +1651,7 @@ namespace NotifyVice
                     case Keys.F5: Reload(); return true;
                     case Keys.F1: About(); return true;
                     case Keys.Control | Keys.Enter: Send(); return true;
+                    case Keys.Control | Keys.Shift | Keys.Enter: TestHere(); return true;
                     case Keys.Control | Keys.T: TenantMenu(); return true;
                     case Keys.Control | Keys.Oemcomma: OpenSettings(); return true;
                     case Keys.Control | Keys.F: tabs.Selected = TabDevices; search.Focus(); search.SelectAll(); return true;

@@ -23,9 +23,16 @@ namespace NotifyVice
                 "linkUrl", m.LinkUrl.Trim(),
                 "expires", UnixSeconds(m.ExpiresUtc),
                 "waitMinutes", (long)m.WaitMinutes,
-                "style", m.Style);
+                "style", m.Style,
+                "test", m.Test,
+                "iconFile", Brand.FileName(m.Icon, ".png"),
+                "bannerFile", Brand.FileName(m.Banner, ".jpg"));
             string data = Convert.ToBase64String(Encoding.UTF8.GetBytes(Json.Serialize(payload)));
-            return Template.Replace("{ID}", m.Id).Replace("{DATA}", data).Replace("\n", "\r\n");
+            // The pictures are kept out of the JSON, so they are base64 only once.
+            return Template.Replace("{ID}", m.Id).Replace("{DATA}", data)
+                .Replace("{ICON}", m.Icon != null ? Convert.ToBase64String(m.Icon) : "")
+                .Replace("{BANNER}", m.Banner != null ? Convert.ToBase64String(m.Banner) : "")
+                .Replace("\n", "\r\n");
         }
 
         // Replaces a sent message, so devices that have not shown it yet report it as withdrawn.
@@ -36,6 +43,10 @@ namespace NotifyVice
 
         // The remediation script. Detection always reports that nothing needs fixing, so this never runs.
         public const string Remediation = "# NotifyVice shows the message in the detection script. There is nothing to remediate.\r\nexit 0\r\n";
+
+        // Microsoft's guidance is to keep a remediation script under 64 KB. Every assigned script also counts towards
+        // the policy each device downloads, so NotifyVice keeps a message with icon and banner below this.
+        public const int MaxLength = 64 * 1024;
 
         public static long UnixSeconds(DateTime utc)
         {
@@ -84,6 +95,8 @@ namespace NotifyVice
 $ErrorActionPreference = 'Stop'
 $data = '{DATA}'
 $message = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($data)) | ConvertFrom-Json
+$iconData = '{ICON}'
+$bannerData = '{BANNER}'
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $stateKey = 'HKCU:\Software\NotifyVice\Shown'
 
@@ -99,12 +112,52 @@ function Write-Result {
     Write-Output $line
 }
 
+function Save-Image {
+    param(
+        [string]$Data,
+        [string]$Name
+    )
+    if (-not $Data -or $Name -notmatch '^[0-9a-f]{16}\.(png|jpg)$') {
+        return $null
+    }
+    $folder = Join-Path -Path $env:LOCALAPPDATA -ChildPath 'NotifyVice\Images'
+    $path = Join-Path -Path $folder -ChildPath $Name
+    if (-not (Test-Path -Path $path)) {
+        New-Item -Path $folder -ItemType Directory -Force | Out-Null
+        [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($Data))
+    }
+    return $path
+}
+
+function ConvertTo-FileUri {
+    param([string]$Path)
+    $uri = New-Object -TypeName System.Uri -ArgumentList $Path, ([System.UriKind]::RelativeOrAbsolute)
+    if ($uri.IsAbsoluteUri) {
+        return $uri.AbsoluteUri
+    }
+    return 'file:///' + ($Path.TrimStart('/') -replace '\\', '/')
+}
+
 function Show-Notification {
     $appId = 'NotifyVice'
     $appKey = 'HKCU:\Software\Classes\AppUserModelId\NotifyVice'
     New-Item -Path $appKey -Force | Out-Null
     Set-ItemProperty -Path $appKey -Name 'DisplayName' -Value $message.sender
     Set-ItemProperty -Path $appKey -Name 'ShowInSettings' -Value 0 -Type DWord
+    if ($iconPath) {
+        Set-ItemProperty -Path $appKey -Name 'IconUri' -Value $iconPath
+    }
+    else {
+        Remove-ItemProperty -Path $appKey -Name 'IconUri' -ErrorAction SilentlyContinue
+    }
+
+    $images = ''
+    if ($bannerPath) {
+        $images += '<image placement=""hero"" src=""{0}""/>' -f [Security.SecurityElement]::Escape((ConvertTo-FileUri -Path $bannerPath))
+    }
+    if ($iconPath) {
+        $images += '<image placement=""appLogoOverride"" hint-crop=""circle"" src=""{0}""/>' -f [Security.SecurityElement]::Escape((ConvertTo-FileUri -Path $iconPath))
+    }
 
     $scenario = ''
     $sound = 'ms-winsoundevent:Notification.Default'
@@ -126,7 +179,7 @@ function Show-Notification {
     }
     $actions += '<action content=""OK"" activationType=""system"" arguments=""dismiss""/>'
 
-    $toastXml = '<toast{0} duration=""long""><visual><binding template=""ToastGeneric""><text>{1}</text><text>{2}</text><text placement=""attribution"">{3}</text></binding></visual><actions>{4}</actions><audio src=""{5}""/></toast>' -f $scenario, [Security.SecurityElement]::Escape($message.title), [Security.SecurityElement]::Escape($message.body), [Security.SecurityElement]::Escape($message.sender), $actions, $sound
+    $toastXml = '<toast{0} duration=""long""><visual><binding template=""ToastGeneric""><text>{1}</text><text>{2}</text><text placement=""attribution"">{3}</text>{6}</binding></visual><actions>{4}</actions><audio src=""{5}""/></toast>' -f $scenario, [Security.SecurityElement]::Escape($message.title), [Security.SecurityElement]::Escape($message.body), [Security.SecurityElement]::Escape($message.sender), $actions, $sound, $images
 
     [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
     [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
@@ -197,7 +250,11 @@ function Show-Window {
     $form.TopMost = $true
     $form.ShowInTaskbar = $true
     $form.BackColor = $palette.Bg
-    $form.ClientSize = New-Object -TypeName System.Drawing.Size -ArgumentList 560, 390
+    $top = 0
+    if ($bannerPath) {
+        $top = 150
+    }
+    $form.ClientSize = New-Object -TypeName System.Drawing.Size -ArgumentList 560, (390 + $top)
     $form.Font = New-Object -TypeName System.Drawing.Font -ArgumentList 'Segoe UI', 10
     $form.Add_Paint({
         param($sender, $e)
@@ -210,17 +267,24 @@ function Show-Window {
     $bar.SetBounds(0, 0, 560, 4)
     $bar.BackColor = $palette.Severity
 
-    $icon = New-Object -TypeName System.Windows.Forms.Label
-    $icon.Text = $glyph
-    $icon.Font = New-Object -TypeName System.Drawing.Font -ArgumentList $iconFont, 14
-    $icon.ForeColor = $palette.Severity
-    $icon.SetBounds(24, 22, 28, 28)
-    $icon.TextAlign = 'MiddleCenter'
+    if ($iconPath) {
+        $icon = New-Object -TypeName System.Windows.Forms.PictureBox
+        $icon.Image = [System.Drawing.Image]::FromFile($iconPath)
+        $icon.SizeMode = 'Zoom'
+    }
+    else {
+        $icon = New-Object -TypeName System.Windows.Forms.Label
+        $icon.Text = $glyph
+        $icon.Font = New-Object -TypeName System.Drawing.Font -ArgumentList $iconFont, 14
+        $icon.ForeColor = $palette.Severity
+        $icon.TextAlign = 'MiddleCenter'
+    }
+    $icon.SetBounds(24, (22 + $top), 28, 28)
 
     $from = New-Object -TypeName System.Windows.Forms.Label
     $from.Text = $message.sender
     $from.ForeColor = $palette.Text3
-    $from.SetBounds(56, 26, 330, 22)
+    $from.SetBounds(60, (26 + $top), 330, 22)
     $from.AutoEllipsis = $true
     $from.UseMnemonic = $false
 
@@ -230,18 +294,18 @@ function Show-Window {
     $pill.BackColor = $palette.Severity
     $pill.ForeColor = $palette.OnSeverity
     $pill.TextAlign = 'MiddleCenter'
-    $pill.SetBounds(436, 24, 100, 24)
+    $pill.SetBounds(436, (24 + $top), 100, 24)
 
     $title = New-Object -TypeName System.Windows.Forms.Label
     $title.Text = $message.title
     $title.Font = New-Object -TypeName System.Drawing.Font -ArgumentList 'Segoe UI Semibold', 15
     $title.ForeColor = $palette.Text
-    $title.SetBounds(24, 60, 512, 34)
+    $title.SetBounds(24, (60 + $top), 512, 34)
     $title.AutoEllipsis = $true
     $title.UseMnemonic = $false
 
     $card = New-Object -TypeName System.Windows.Forms.Panel
-    $card.SetBounds(24, 104, 512, 196)
+    $card.SetBounds(24, (104 + $top), 512, 196)
     $card.BackColor = $palette.Card
     $card.Padding = New-Object -TypeName System.Windows.Forms.Padding -ArgumentList 16, 14, 8, 14
 
@@ -260,7 +324,7 @@ function Show-Window {
     $ok = New-Object -TypeName System.Windows.Forms.Button
     $ok.Text = 'OK, I have read it'
     $ok.Font = New-Object -TypeName System.Drawing.Font -ArgumentList 'Segoe UI Semibold', 10
-    $ok.SetBounds(356, 322, 180, 40)
+    $ok.SetBounds(356, (322 + $top), 180, 40)
     $ok.FlatStyle = 'Flat'
     $ok.FlatAppearance.BorderSize = 0
     $ok.BackColor = $palette.Severity
@@ -271,6 +335,23 @@ function Show-Window {
 
     $form.Controls.AddRange(@($bar, $icon, $from, $pill, $title, $card, $ok))
 
+    if ($bannerPath) {
+        $source = [System.Drawing.Image]::FromFile($bannerPath)
+        $picture = New-Object -TypeName System.Drawing.Bitmap -ArgumentList 558, 150
+        $graphics = [System.Drawing.Graphics]::FromImage($picture)
+        $graphics.InterpolationMode = 'HighQualityBicubic'
+        $scale = [Math]::Max(558 / $source.Width, 150 / $source.Height)
+        $width = [int]($source.Width * $scale)
+        $height = [int]($source.Height * $scale)
+        $graphics.DrawImage($source, [int]((558 - $width) / 2), [int]((150 - $height) / 2), $width, $height)
+        $graphics.Dispose()
+        $source.Dispose()
+        $banner = New-Object -TypeName System.Windows.Forms.PictureBox
+        $banner.Image = $picture
+        $banner.SetBounds(1, 4, 558, 150)
+        $form.Controls.Add($banner)
+    }
+
     if ($message.linkUrl) {
         $link = New-Object -TypeName System.Windows.Forms.LinkLabel
         $link.Text = $message.linkText
@@ -278,7 +359,7 @@ function Show-Window {
         $link.LinkColor = $palette.Severity
         $link.ActiveLinkColor = $palette.Text
         $link.LinkBehavior = 'HoverUnderline'
-        $link.Location = New-Object -TypeName System.Drawing.Point -ArgumentList 24, 332
+        $link.Location = New-Object -TypeName System.Drawing.Point -ArgumentList 24, (332 + $top)
         $link.Add_LinkClicked({ Start-Process -FilePath $message.linkUrl })
         $form.Controls.Add($link)
     }
@@ -329,14 +410,18 @@ try {
         Write-Result -Status 'Expired'
         exit 0
     }
-    $seen = Get-ItemProperty -Path $stateKey -Name $message.id -ErrorAction SilentlyContinue
-    if ($seen) {
-        Write-Result -Status 'AlreadyShown' -Detail ('first=' + $seen.($message.id))
-        exit 0
+    if (-not $message.test) {
+        $seen = Get-ItemProperty -Path $stateKey -Name $message.id -ErrorAction SilentlyContinue
+        if ($seen) {
+            Write-Result -Status 'AlreadyShown' -Detail ('first=' + $seen.($message.id))
+            exit 0
+        }
+        New-Item -Path $stateKey -Force | Out-Null
+        Set-ItemProperty -Path $stateKey -Name $message.id -Value ([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))
     }
 
-    New-Item -Path $stateKey -Force | Out-Null
-    Set-ItemProperty -Path $stateKey -Name $message.id -Value ([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))
+    $iconPath = Save-Image -Data $iconData -Name $message.iconFile
+    $bannerPath = Save-Image -Data $bannerData -Name $message.bannerFile
 
     if ($message.display -eq 'window') {
         if (Show-Window) {

@@ -328,3 +328,57 @@ namespace NotifyVice
         }
     }
 }
+
+namespace NotifyVice
+{
+    using System;
+    using System.Diagnostics;
+    using System.IO;
+    using System.Text;
+
+    // Runs the device script on this PC as the signed-in user, the way Intune runs it. No tenant is needed.
+    public static class LocalTest
+    {
+        public static Receipt Run(Message m)
+        {
+            Message t = m.Copy();
+            t.Test = true;
+            string folder = Path.Combine(Path.GetTempPath(), "NotifyVice");
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "test-" + t.Id + ".ps1");
+            File.WriteAllText(file, DeviceScript.For(t), new UTF8Encoding(true));
+            try
+            {
+                string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+                if (!File.Exists(ps)) throw new InvalidOperationException("Windows PowerShell was not found. Test on a Windows PC.");
+                ProcessStartInfo si = new ProcessStartInfo(ps, "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + file + "\"");
+                si.UseShellExecute = false;
+                si.CreateNoWindow = true;
+                si.RedirectStandardOutput = true;
+                si.RedirectStandardError = true;
+                si.StandardOutputEncoding = Encoding.UTF8;
+                using (Process p = Process.Start(si))
+                {
+                    string err = "";
+                    p.ErrorDataReceived += delegate (object s, DataReceivedEventArgs e) { if (e.Data != null) err += e.Data + "\n"; };
+                    p.BeginErrorReadLine();
+                    string output = p.StandardOutput.ReadToEnd();
+                    if (!p.WaitForExit((t.WaitMinutes + 2) * 60000))
+                    {
+                        try { p.Kill(); } catch (Exception) { }
+                    }
+                    Receipt r = new Receipt();
+                    r.DeviceName = Environment.MachineName;
+                    r.User = Cli.UserName;
+                    DeviceScript.Read(r, output, err, p.HasExited && p.ExitCode == 0 ? "success" : "fail");
+                    if (r.Result == ResultKind.Waiting) r.Result = ResultKind.Failed;
+                    return r;
+                }
+            }
+            finally
+            {
+                try { File.Delete(file); } catch (Exception) { }
+            }
+        }
+    }
+}

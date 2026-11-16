@@ -179,6 +179,50 @@ namespace NotifyVice
     public sealed class PreviewCard : FlatControl
     {
         public Message Message = new Message();
+        Image icon, banner;
+        byte[] iconData, bannerData;
+
+        public void SetImages(byte[] i, byte[] b)
+        {
+            if (i != iconData)
+            {
+                if (icon != null) icon.Dispose();
+                icon = null;
+                iconData = i;
+                try { icon = Brand.Load(i); } catch (Exception) { }
+            }
+            if (b != bannerData)
+            {
+                if (banner != null) banner.Dispose();
+                banner = null;
+                bannerData = b;
+                try { banner = Brand.Load(b); } catch (Exception) { }
+            }
+        }
+
+        static void Cover(Graphics g, Image img, Rectangle dst)
+        {
+            GraphicsState st = g.Save();
+            g.SetClip(dst);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            float scale = Math.Max((float)dst.Width / img.Width, (float)dst.Height / img.Height);
+            int w = (int)Math.Ceiling(img.Width * scale), h = (int)Math.Ceiling(img.Height * scale);
+            g.DrawImage(img, dst.X + (dst.Width - w) / 2, dst.Y + (dst.Height - h) / 2, w, h);
+            g.Restore(st);
+        }
+
+        static void Round(Graphics g, Image img, Rectangle dst)
+        {
+            GraphicsState st = g.Save();
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            using (GraphicsPath p = new GraphicsPath())
+            {
+                p.AddEllipse(dst);
+                g.SetClip(p);
+                g.DrawImage(img, dst);
+            }
+            g.Restore(st);
+        }
 
         public PreviewCard()
         {
@@ -225,14 +269,31 @@ namespace NotifyVice
                 int bodyMax = Fonts.Ui.Height * 4;
                 int bh = Math.Min(bodyMax, Draw.WrapHeight(body, Fonts.Ui, tw));
                 int th = Math.Min(Fonts.UiSemibold.Height * 2, Draw.WrapHeight(title, Fonts.UiSemibold, tw));
-                int h = pad + Fonts.Small.Height + Dpi.S(12) + th + Dpi.S(4) + bh + Dpi.S(16) + Dpi.S(32) + pad;
+                int heroH = banner != null ? (cw - Dpi.S(16)) * 180 / 364 + Dpi.S(8) : 0;
+                int h = pad + heroH + Fonts.Small.Height + Dpi.S(12) + th + Dpi.S(4) + bh + Dpi.S(16) + Dpi.S(32) + pad;
                 Rectangle card = new Rectangle(x, y, cw, h);
                 Shapes.Fill(g, card, Dpi.S(8), bg);
                 Shapes.Stroke(g, card, Dpi.S(8), stroke, 1f);
                 int cy = y + pad;
-                Rectangle icon = new Rectangle(x + pad, cy, Dpi.S(16), Dpi.S(16));
-                Shapes.Fill(g, icon, Dpi.S(3), SeverityColor(m.Severity));
-                if (Fonts.IconsSmall != null) TextRenderer.DrawText(g, Glyphs3.Bell, Fonts.IconsSmall, icon, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                if (banner != null)
+                {
+                    Rectangle hero = new Rectangle(x + Dpi.S(8), y + Dpi.S(8), cw - Dpi.S(16), heroH - Dpi.S(8));
+                    using (GraphicsPath hp = Shapes.Round(hero, Dpi.S(4)))
+                    {
+                        GraphicsState hs = g.Save();
+                        g.SetClip(hp);
+                        Cover(g, banner, hero);
+                        g.Restore(hs);
+                    }
+                    cy = hero.Bottom + pad;
+                }
+                Rectangle iconBox = new Rectangle(x + pad, cy, Dpi.S(16), Dpi.S(16));
+                if (icon != null) g.DrawImage(icon, iconBox);
+                else
+                {
+                    Shapes.Fill(g, iconBox, Dpi.S(3), SeverityColor(m.Severity));
+                    if (Fonts.IconsSmall != null) TextRenderer.DrawText(g, Glyphs3.Bell, Fonts.IconsSmall, iconBox, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                }
                 Draw.Text(g, sender, Fonts.Small, new Rectangle(x + pad + Dpi.S(24), cy, tw - Dpi.S(24), Dpi.S(16)), fg2, Draw.Line);
                 if (m.Severity == Severity.Urgent)
                 {
@@ -268,14 +329,17 @@ namespace NotifyVice
                 Palette p = Palette.For(m.Style, T.IsDark, m.Severity);
                 int ww = cw, inner = ww - Dpi.S(24) * 2;
                 int bodyH = Math.Max(Fonts.Ui.Height * 4, Math.Min(Fonts.Ui.Height * 8, Draw.WrapHeight(body, Fonts.Ui, inner - Dpi.S(24))));
-                int h = Dpi.S(4) + Dpi.S(18) + Dpi.S(28) + Dpi.S(10) + Fonts.Title.Height + Dpi.S(10) + bodyH + Dpi.S(28) + Dpi.S(22) + Dpi.S(40) + Dpi.S(24);
+                int top = banner != null ? ww * 150 / 560 : 0;
+                int h = Dpi.S(4) + top + Dpi.S(18) + Dpi.S(28) + Dpi.S(10) + Fonts.Title.Height + Dpi.S(10) + bodyH + Dpi.S(28) + Dpi.S(22) + Dpi.S(40) + Dpi.S(24);
                 Rectangle win = new Rectangle(x, y, ww, h);
                 using (SolidBrush b = new SolidBrush(p.Bg)) g.FillRectangle(b, win);
                 using (Pen pen = new Pen(p.Border)) g.DrawRectangle(pen, win.X, win.Y, win.Width - 1, win.Height - 1);
                 using (SolidBrush b = new SolidBrush(p.Severity)) g.FillRectangle(b, x, y, ww, Dpi.S(4));
-                int cy = y + Dpi.S(4) + Dpi.S(18);
+                if (banner != null) Cover(g, banner, new Rectangle(x + 1, y + Dpi.S(4), ww - 2, top));
+                int cy = y + Dpi.S(4) + top + Dpi.S(18);
                 int lx = x + Dpi.S(24);
-                if (Fonts.Icons != null) TextRenderer.DrawText(g, m.Severity == Severity.Information ? Glyphs.Info : Glyphs3.Warning, Fonts.Icons, new Rectangle(lx, cy, Dpi.S(28), Dpi.S(28)), p.Severity, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                if (icon != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(icon, new Rectangle(lx, cy, Dpi.S(28), Dpi.S(28))); }
+                else if (Fonts.Icons != null) TextRenderer.DrawText(g, m.Severity == Severity.Information ? Glyphs.Info : Glyphs3.Warning, Fonts.Icons, new Rectangle(lx, cy, Dpi.S(28), Dpi.S(28)), p.Severity, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 Draw.Text(g, sender, Fonts.Ui, new Rectangle(lx + Dpi.S(32), cy, inner - Dpi.S(150), Dpi.S(28)), p.Text3, Draw.Line);
                 string label = m.Severity.ToString();
                 Rectangle pill = new Rectangle(x + ww - Dpi.S(24) - Dpi.S(100), cy + Dpi.S(2), Dpi.S(100), Dpi.S(24));
