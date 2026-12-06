@@ -473,7 +473,7 @@ namespace NotifyVice
             hero.Detail = "Built " + Program.BuildDate;
             hero.Developer = Program.Developer;
             hero.Blurb = "Sends messages to Windows devices in Intune: to all devices, to groups or to single devices, in one or more tenants. Shows which devices showed the message and which users confirmed it. A companion to LogVice, PolicyVice and TrackVice.";
-            hero.License = "Released under the MIT license.";
+            hero.License = "Free to use under the Vice Tools License.";
             Add(hero);
             Add(new SectionTitle("How it works"));
             Add(new SettingRow(Glyphs.Shield, "A remediation per message",

@@ -1,6 +1,6 @@
 # Testing NotifyVice on a real tenant
 
-NotifyVice 0.0.1 has only run with its demo tenant. The device script has been checked with PowerShell, but not yet on Windows with Intune. Test in a tenant with a few pilot devices first, and note anything that does not match.
+NotifyVice 0.0.2 has only run with its demo tenant. The device script has been checked with PowerShell, but not yet on Windows with Intune. Test in a tenant with a few pilot devices first, and note anything that does not match.
 
 ## Before you start
 

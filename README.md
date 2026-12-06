@@ -137,4 +137,6 @@ On Linux, with Mono and msitools: `./build.sh` builds the exe, `./package.sh` th
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+NotifyVice is free to use, also at work and for customers, under the [Vice Tools License](LICENSE). The source code is public so you can see what NotifyVice does, but it may not be copied, changed or shared without permission. Versions up to 0.0.2 keep the MIT license they were released with.
+
+For other uses or questions, write to [dbal.itx@gmail.com](mailto:dbal.itx@gmail.com).
