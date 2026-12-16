@@ -314,6 +314,11 @@ namespace NotifyVice
         public string Delivery = "";
         public string By = "";
         public bool Withdrawn;
+        // The publisher of the remediation in Intune. Null when it is not known.
+        public string Publisher;
+        // True for a message that was deleted from Intune by the clean-up: it is shown from the copy on this PC.
+        public bool Deleted;
+        public DateTime? DeletedUtc;
         public int Targeted;
         public readonly List<Receipt> Receipts = new List<Receipt>();
         public bool ReceiptsRead;
@@ -383,13 +388,42 @@ namespace NotifyVice
             return string.Equals(publisher, Publisher, StringComparison.OrdinalIgnoreCase) || (name != null && name.StartsWith(Prefix, StringComparison.Ordinal));
         }
 
+        // True when the description holds the data NotifyVice wrote, so the expiry of the message is known.
+        public static bool HasData(Sent s)
+        {
+            return s != null && DataOf(s.Description) != null;
+        }
+
+        // The data NotifyVice wrote: the last line that starts with the marker, when it is one complete JSON object.
+        // Text typed by a person (a group name, the sender) can never make a line of its own, see Plain.
+        static Dictionary<string, object> DataOf(string description)
+        {
+            string d = description ?? "";
+            int i = d.LastIndexOf("\n" + Marker, StringComparison.Ordinal);
+            int start;
+            if (i >= 0) start = i + 1 + Marker.Length;
+            else if (d.StartsWith(Marker, StringComparison.Ordinal)) start = Marker.Length;
+            else return null;
+            bool complete;
+            Dictionary<string, object> o = Json.Parse(d.Substring(start), out complete) as Dictionary<string, object>;
+            return complete ? o : null;
+        }
+
+        // Text for the readable part of the description: no line breaks and no copy of the marker.
+        static string Plain(string text)
+        {
+            string t = (text ?? "").Replace("\r", " ").Replace("\n", " ");
+            while (t.IndexOf(Marker, StringComparison.Ordinal) >= 0) t = t.Replace(Marker, "");
+            return t;
+        }
+
         public static string Description(Message m, string target, Delivery d, string by)
         {
             StringBuilder b = new StringBuilder();
             b.Append("A message from NotifyVice, shown to the signed-in user. ");
             b.Append("Sent ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
-            if (!string.IsNullOrEmpty(by)) b.Append(" by ").Append(by);
-            b.Append(" to ").Append(target).Append(". ");
+            if (!string.IsNullOrEmpty(by)) b.Append(" by ").Append(Plain(by));
+            b.Append(" to ").Append(Plain(target)).Append(". ");
             b.Append("Shown until ").Append(m.ExpiresUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)).Append(". ");
             b.Append("It can be deleted when it has expired.\n");
             b.Append(Marker).Append(Json.Serialize(Json.Obj(
@@ -408,10 +442,7 @@ namespace NotifyVice
         // Fills a Sent from the description NotifyVice wrote.
         public static void Read(Sent s)
         {
-            string d = s.Description ?? "";
-            int i = d.IndexOf(Marker, StringComparison.Ordinal);
-            if (i < 0) return;
-            Dictionary<string, object> o = Json.Parse(d.Substring(i + Marker.Length).Trim()) as Dictionary<string, object>;
+            Dictionary<string, object> o = DataOf(s.Description);
             if (o == null) return;
             Message m = new Message();
             m.Id = Json.Str(o, "id") ?? m.Id;

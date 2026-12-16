@@ -6,9 +6,38 @@ All versions of NotifyVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.0.0** (latest) | Six themes, Settings, Help, updates from GitHub, browser sign-in, Copy for ticket and export, a command palette and an optional new layout | 0.0.2 has no update check: install 3.0.0 with the MSI or replace the exe once. From 3.0.0 NotifyVice updates itself |
+| **3.1.0** (latest) | Add a tenant with one sign-in, and clean-up of expired messages in Intune | From 3.0.0 NotifyVice updates itself; from 0.0.2, install it once with the MSI |
+| 3.0.0 | Six themes, Settings, Help, updates from GitHub, browser sign-in, Copy for ticket and export, a command palette and an optional new layout | 0.0.2 has no update check: install 3.0.0 with the MSI or replace the exe once. From 3.0.0 NotifyVice updates itself |
 | 0.0.2 | Test on this PC, and brands with a sender, an icon and a banner | |
 | 0.0.1 | First version: compose, send, Sent results, several tenants | |
+
+## NotifyVice 3.1.0
+
+16 December 2026.
+
+| | |
+|---|---|
+| Product code | `{30ACDAF6-2F37-4602-AD2E-865E53A1C7B3}` |
+| Upgrade code | `{EE9B8A6E-EA77-4DC9-AB06-16D2E6DB4A77}` (unchanged) |
+| Files | `NotifyVice.msi`, `NotifyVice.exe`, `SHA256SUMS.txt` |
+
+Connecting a tenant takes one sign-in, and expired messages can be cleaned up from Intune.
+
+### New in 3.1.0
+
+- **Add a tenant with one sign-in.** **Sign in with Microsoft** in Add tenant opens the account picker. NotifyVice reads the tenant ID, the organization name and the default domain, and adds the tenant already signed in. The name and the sender are filled in, and you can change them.
+- **Find a tenant by email address or domain.** Type `anna@fabrikam.com` or `fabrikam.com` and press **Find tenant**. NotifyVice looks up the tenant ID in Microsoft's public sign-in metadata, without signing in, and then signs in with that address filled in. A domain no tenant uses says so.
+- **Already added.** A tenant that is already in the list is not added twice: NotifyVice says so and switches to it.
+- **Clean up expired…** on the Sent tab lists the messages that have expired, all ticked. **Delete from Intune** deletes their remediations and says how many were deleted.
+- **Automatic clean-up** in Settings > New messages: NotifyVice deletes its own remediations 3, 7, 14 or 30 days after the message expired, or never. The default is 7 days. It only deletes remediations NotifyVice made, only in the tenant you are signed in to, never while a send runs, and writes each deletion in the activity log.
+- **The results are kept.** Before a remediation is deleted, NotifyVice saves the last results on your PC. A deleted message stays in the Sent list, greyed and marked **Deleted from Intune**, with its results, and Copy for ticket and Export still work. **Remove from this list** removes the copy.
+- **Policy `CleanupDays`** (a DWORD from 0 to 365, 0 is off) fixes the clean-up for everyone. The administrative template in `policy/` is now revision 1.1.
+
+### Changed in 3.1.0
+
+- The manual fields, tenant ID or domain and client ID, are under **Advanced** in Add tenant, with **Add without signing in**, which adds the tenant from the manual fields, the name and the sender, and signs in the first time you use it. Their example text now starts with "for example", so it is not taken for a value.
+- **Delete** on a message now works like the clean-up: NotifyVice reads the results a last time and keeps them on your PC, then deletes the remediation. The message stays in the Sent list, greyed and marked **Deleted from Intune**, with its results. Nothing is deleted when the results cannot be saved.
+- The demo tenant has one more sent message, expired nine days ago, to try the clean-up on.
 
 ## NotifyVice 3.0.0
 
@@ -122,13 +151,14 @@ NotifyVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs
 
 | Package | How to upgrade from an earlier version |
 | --- | --- |
-| NotifyVice.msi | Run the 3.0.0 MSI. It replaces an earlier NotifyVice in place, with no uninstall needed |
+| NotifyVice.msi | Run the 3.1.0 MSI. It replaces an earlier NotifyVice in place, with no uninstall needed |
 | NotifyVice.exe (portable) | Replace the exe. Your settings stay in the registry of your account |
 
 | MSI setting | Value |
 | --- | --- |
 | Install command | `msiexec /i NotifyVice.msi /qn` |
-| Uninstall command | `msiexec /x {750ED2D8-C1F2-407C-BD0A-CBA9932FDD80} /qn` |
+| Uninstall command | `msiexec /x {30ACDAF6-2F37-4602-AD2E-865E53A1C7B3} /qn` |
+| Product code (3.1.0) | `{30ACDAF6-2F37-4602-AD2E-865E53A1C7B3}` |
 | Product code (3.0.0) | `{750ED2D8-C1F2-407C-BD0A-CBA9932FDD80}` |
 | Product code (0.0.2) | `{B4F7E214-6800-4FA9-AA42-DB8961D3CA37}` |
 | Product code (0.0.1) | `{BA572A5E-14A4-4DB6-9692-7BE522826804}` |
@@ -137,7 +167,7 @@ NotifyVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs
 | Install context | System, per machine |
 | Restart | Not needed |
 
-In Intune or ConfigMgr, add 3.0.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or ConfigMgr, add 3.1.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
 
 ## Known limitations
 

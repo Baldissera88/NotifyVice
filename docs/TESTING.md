@@ -46,6 +46,10 @@ A checklist for NotifyVice 3.0.0 against a real Intune tenant. Test in a tenant 
 
 ## 5. Sent messages
 
+- [ ] Clean up expired… lists only expired messages; Delete from Intune deletes them in Intune and they stay greyed in the list with their results
+- [ ] Automatic clean-up: with Settings > New messages > Clean up expired messages at 3 days, an expired message older than that is deleted after the next read of Sent, with a line in the activity log
+- [ ] Copy for ticket and Export on a deleted message; Remove from this list
+
 - [ ] Send again to waiting runs it on devices that have not reported. Users who saw it do not see it again
 - [ ] Withdraw: a device that had not shown it reports Withdrawn, and the notification is removed from the notification center where it was still there
 - [ ] Delete removes the remediation from Intune
@@ -57,6 +61,11 @@ A checklist for NotifyVice 3.0.0 against a real Intune tenant. Test in a tenant 
 - [ ] Sign out of one tenant: the other stays signed in
 
 ## 7. Sign-in
+
+- [ ] Add tenant > Sign in with Microsoft: pick an account, and the tenant is added with the right tenant ID, organization name and domain, and signed in
+- [ ] Add tenant > Find tenant with an email address, and with a domain no tenant uses ("No Microsoft 365 tenant uses that domain.")
+- [ ] Add the same tenant again: it says it is already in the list and switches to it
+- [ ] Advanced: add a tenant by its tenant ID by hand
 
 - [ ] Sign in to a tenant: the browser opens the Microsoft sign-in page and NotifyVice comes back signed in. On a PC joined to Entra ID, with Edge, check whether it is single sign-on
 - [ ] Close the browser tab without signing in: after 3 minutes NotifyVice says it stopped, and nothing is signed in

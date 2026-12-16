@@ -296,11 +296,11 @@ namespace NotifyVice.Tests
             DemoTenant api = new DemoTenant();
             api.Fast = true;
             List<Sent> hist = api.History(null);
-            T.Equal(3, hist.Count, "demo history");
+            T.Equal(4, hist.Count, "demo history");
             Sent s = hist[0];
             Engine.Withdraw(api, s);
-            Engine.Delete(api, "demo", s);
-            T.Equal(2, api.History(null).Count, "deleted");
+            Engine.Delete(api, "demo", s, true);
+            T.Equal(3, api.History(null).Count, "deleted");
         }
     }
 }

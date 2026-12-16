@@ -105,24 +105,124 @@ namespace NotifyVice
             Log(api.Label, "Withdrew message " + Quote(s.Title), "Devices that have not shown it report it as withdrawn", true);
         }
 
-        public static void Delete(ITenantApi api, string tenantKey, Sent s)
+        // Deletes one message from Intune. Like the clean-up, it reads the results a last time and keeps them on this PC first,
+        // and deletes nothing when they cannot be kept. The message then stays in the Sent list, greyed, with its results.
+        // Returns false when the remediation was deleted but the copy on this PC could not be marked as deleted.
+        public static bool Delete(ITenantApi api, string tenantKey, Sent s)
         {
+            return Delete(api, tenantKey, s, false);
+        }
+
+        // demo: the made-up tenant. Nothing is written to this PC or to the activity log, and the message is simply gone.
+        public static bool Delete(ITenantApi api, string tenantKey, Sent s, bool demo)
+        {
+            if (demo)
+            {
+                api.Delete(s.ScriptId);
+                return true;
+            }
+            ReadReceipts(api, tenantKey, s, null);
+            if (!SentStore.SaveResults(tenantKey, s)) throw new InvalidOperationException("The results could not be saved on this PC, so nothing was deleted.");
             api.Delete(s.ScriptId);
-            SentStore.Remove(tenantKey, s.ScriptId);
-            Log(api.Label, "Deleted remediation " + s.ScriptId + " of message " + Quote(s.Title), "Deleted", true);
+            bool marked = SentStore.MarkDeleted(tenantKey, s, DateTime.UtcNow);
+            Log(api.Label, "Deleted remediation " + s.ScriptId + " of message " + Quote(s.Title),
+                marked ? "Deleted from Intune. " + Txt.Plural(s.Receipts.Count, "result", "results") + " kept on this PC" : "Deleted from Intune, but the copy on this PC could not be marked as deleted", marked);
+            return marked;
         }
 
         // Reads the results from Intune, and adds the devices that were sent the message but have not reported yet.
         public static void ReadReceipts(ITenantApi api, string tenantKey, Sent s, WaitHandle cancel)
         {
+            ReadReceipts(api, tenantKey, s, cancel, false);
+        }
+
+        // demo: the made-up tenant. Nothing is read from or written to this PC.
+        public static void ReadReceipts(ITenantApi api, string tenantKey, Sent s, WaitHandle cancel, bool demo)
+        {
             List<Receipt> states = api.RunStates(s.ScriptId, cancel);
-            SentStore.Record rec = SentStore.Load(tenantKey, s.ScriptId);
+            SentStore.Record rec = demo ? null : SentStore.Load(tenantKey, s.ScriptId);
             if (rec != null)
             {
                 if (rec.Message != null) s.Message = rec.Message;
                 if (s.TargetText.Length == 0) s.TargetText = rec.Target;
             }
             Merge(s, states, rec != null ? rec.Devices : null);
+            if (!demo) SentStore.SaveResults(tenantKey, s);
+        }
+
+        // Deletes expired messages from Intune. For each message it reads the results a last time and keeps them on this PC,
+        // and only then deletes the remediation. A message that is not NotifyVice's own, whose expiry is not known, or that
+        // has not been expired for long enough is left alone, whatever the caller passes. Every deletion is written to the activity log.
+        // days: 0 deletes any expired message (the button on the Sent tab); a number of days is the automatic clean-up, where 0 days is off.
+        public static CleanupResult DeleteExpired(ITenantApi api, string tenantKey, IEnumerable<Sent> items, int days, bool automatic, Action<string> status, WaitHandle cancel)
+        {
+            return DeleteExpired(api, tenantKey, items, days, automatic, status, cancel, false);
+        }
+
+        // demo: the made-up tenant. Nothing is written to this PC or to the activity log. A deleted message is marked in memory,
+        // so the caller can keep showing it greyed.
+        public static CleanupResult DeleteExpired(ITenantApi api, string tenantKey, IEnumerable<Sent> items, int days, bool automatic, Action<string> status, WaitHandle cancel, bool demo)
+        {
+            CleanupResult res = new CleanupResult();
+            if (items == null || (automatic && days <= 0)) return res;
+            DateTime now = DateTime.UtcNow;
+            List<Sent> todo = new List<Sent>(items);
+            int n = 0;
+            foreach (Sent s in todo)
+            {
+                if (cancel != null && cancel.WaitOne(0)) break;
+                bool allowed = automatic ? Cleanup.IsDue(s, days, now) : Cleanup.IsExpired(s, now);
+                if (!allowed) continue;
+                n++;
+                string id = s.ScriptId;
+                string what = "message " + Quote(s.Title) + " (remediation " + id + ")";
+                string how = automatic ? "Automatic clean-up: " : "Clean-up: ";
+                Say(status, "Cleaning up " + n + " of " + todo.Count + "…");
+                try
+                {
+                    ReadReceipts(api, tenantKey, s, cancel, demo);
+                    if (!demo && !SentStore.SaveResults(tenantKey, s)) throw new InvalidOperationException("The results could not be saved on this PC.");
+                }
+                catch (Exception ex)
+                {
+                    if (ex is OperationCanceledException) break;
+                    res.Failed[id] = ex.Message;
+                    if (!demo) Log(api.Label, how + "kept expired " + what, "Not deleted: " + ex.Message, false);
+                    continue;
+                }
+                try { api.Delete(id); }
+                catch (Exception ex)
+                {
+                    res.Failed[id] = ex.Message;
+                    if (!demo) Log(api.Label, how + "delete expired " + what, ex.Message, false);
+                    continue;
+                }
+                res.Deleted.Add(id);
+                if (demo)
+                {
+                    s.Deleted = true;
+                    s.DeletedUtc = DateTime.UtcNow;
+                    continue;
+                }
+                if (!SentStore.MarkDeleted(tenantKey, s, DateTime.UtcNow))
+                {
+                    res.NotMarked.Add(id);
+                    Log(api.Label, how + "deleted expired remediation " + id + " of message " + Quote(s.Title),
+                        "Deleted from Intune, but the copy on this PC could not be marked as deleted. " + Txt.Plural(s.Receipts.Count, "result", "results") + " kept on this PC", false);
+                    continue;
+                }
+                DateTime? e = Cleanup.ExpiresOf(s);
+                Log(api.Label, how + "deleted expired remediation " + id + " of message " + Quote(s.Title),
+                    "Deleted from Intune, expired " + (e.HasValue ? Txt.LocalShort(e) : "earlier") + ". " + Txt.Plural(s.Receipts.Count, "result", "results") + " kept on this PC", true);
+            }
+            return res;
+        }
+
+        // Takes a deleted message out of the Sent list: removes the copy on this PC.
+        public static void RemoveArchived(string tenantLabel, string tenantKey, Sent s)
+        {
+            SentStore.Remove(tenantKey, s.ScriptId);
+            Log(tenantLabel, "Removed the kept copy of deleted message " + Quote(s.Title) + " (remediation " + s.ScriptId + ") from this PC", "Removed", true);
         }
 
         public static void Merge(Sent s, List<Receipt> states, List<Device> targeted)
@@ -207,6 +307,8 @@ namespace NotifyVice
     }
 
     // A copy of each sent message and the devices it went to, so NotifyVice can show which devices have not reported yet.
+    // The same file also keeps what the message was and what the devices last reported, so a message that the clean-up deleted
+    // from Intune stays readable in the Sent list.
     public static class SentStore
     {
         public sealed class Record
@@ -214,15 +316,26 @@ namespace NotifyVice
             public Message Message;
             public string Target = "";
             public List<Device> Devices = new List<Device>();
+            // What the message was, as last read from Intune. Null in a copy from an older version.
+            public Sent Meta;
+            // The last results that were read. Null when none were saved.
+            public List<Receipt> Receipts;
+            public DateTime? DeletedUtc;
         }
 
         public static bool Enabled = true;
+        // Another folder than the one next to the activity log. For tests.
+        public static string Root;
+        // The last text written for each file, so a read that found nothing new does not write the file again.
+        static readonly Dictionary<string, string> written = new Dictionary<string, string>();
+        static readonly object gate = new object();
+        public const int OutputChars = 300;
 
         public static string Folder(string tenantKey)
         {
             StringBuilder b = new StringBuilder();
             foreach (char c in tenantKey ?? "") b.Append(char.IsLetterOrDigit(c) || c == '.' || c == '-' ? c : '_');
-            return Path.Combine(ActivityLog.Folder, "Sent", b.Length > 0 ? b.ToString() : "default");
+            return Path.Combine(Root ?? Path.Combine(ActivityLog.Folder, "Sent"), b.Length > 0 ? b.ToString() : "default");
         }
 
         static string FileOf(string tenantKey, string scriptId)
@@ -247,14 +360,141 @@ namespace NotifyVice
             catch (Exception) { }
         }
 
+        // Keeps what Intune last said about the message and its devices next to the copy. Returns false when nothing could be kept.
+        // Nothing is kept when the run is read-only (--shot), so the clean-up cannot delete there.
+        public static bool SaveResults(string tenantKey, Sent s)
+        {
+            if (!Enabled || Prefs.ReadOnly || s == null || !s.ReceiptsRead) return false;
+            string f = FileOf(tenantKey, s.ScriptId);
+            if (f == null) return false;
+            try
+            {
+                lock (gate)
+                {
+                    Dictionary<string, object> d = ReadFile(f) ?? new Dictionary<string, object>();
+                    d["meta"] = MetaJson(s);
+                    List<object> rs = new List<object>();
+                    foreach (Receipt r in s.Receipts)
+                        rs.Add(Json.Obj("id", r.DeviceId ?? "", "name", r.DeviceName ?? "", "user", r.User ?? "", "result", r.Result.ToString(),
+                            "time", r.TimeUtc.HasValue ? (object)r.TimeUtc.Value : "", "output", FirstLine(r.Output), "targeted", r.Targeted));
+                    d["receipts"] = rs;
+                    string text = Json.Serialize(d);
+                    string last;
+                    if (written.TryGetValue(f, out last) && last == text && File.Exists(f)) return true;
+                    Write(f, text);
+                    written[f] = text;
+                    return true;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        // Marks the kept copy as deleted from Intune, so the Sent list shows it from now on.
+        public static bool MarkDeleted(string tenantKey, Sent s, DateTime deletedUtc)
+        {
+            if (!Enabled || Prefs.ReadOnly || s == null) return false;
+            string f = FileOf(tenantKey, s.ScriptId);
+            if (f == null) return false;
+            try
+            {
+                lock (gate)
+                {
+                    Dictionary<string, object> d = ReadFile(f);
+                    if (d == null) return false;
+                    d["deletedUtc"] = deletedUtc;
+                    string text = Json.Serialize(d);
+                    Write(f, text);
+                    written[f] = text;
+                    return true;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        // The messages that were deleted from Intune and are kept on this PC, except those whose IDs are in skip (still in Intune).
+        public static List<Sent> LoadDeleted(string tenantKey, ICollection<string> skip)
+        {
+            List<Sent> list = new List<Sent>();
+            if (!Enabled) return list;
+            try
+            {
+                string dir = Folder(tenantKey);
+                if (!Directory.Exists(dir)) return list;
+                foreach (string f in Directory.GetFiles(dir, "*.json"))
+                {
+                    string id = Path.GetFileNameWithoutExtension(f);
+                    if (skip != null && ContainsId(skip, id)) continue;
+                    Record r = LoadFile(f);
+                    if (r == null || !r.DeletedUtc.HasValue || r.Meta == null) continue;
+                    Sent s = r.Meta;
+                    s.ScriptId = id;
+                    s.Deleted = true;
+                    s.DeletedUtc = r.DeletedUtc;
+                    if (r.Message != null) s.Message = r.Message;
+                    if (s.TargetText.Length == 0) s.TargetText = r.Target;
+                    s.Receipts.Clear();
+                    if (r.Receipts != null) s.Receipts.AddRange(r.Receipts);
+                    s.Targeted = Math.Max(r.Devices.Count, s.Receipts.Count);
+                    s.ReceiptsRead = true;
+                    list.Add(s);
+                }
+            }
+            catch (Exception) { }
+            list.Sort(delegate (Sent a, Sent b) { return Nullable.Compare(b.CreatedUtc, a.CreatedUtc); });
+            return list;
+        }
+
+        static bool ContainsId(ICollection<string> ids, string id)
+        {
+            foreach (string x in ids) if (string.Equals(x, id, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        static Dictionary<string, object> MetaJson(Sent s)
+        {
+            Message m = s.Message;
+            return Json.Obj("title", s.Title, "severity", (m != null ? m.Severity : Severity.Information).ToString().ToLowerInvariant(),
+                "display", (m != null ? m.Display : Display.Notification).ToString().ToLowerInvariant(), "target", s.TargetText ?? "",
+                "delivery", s.Delivery ?? "", "by", s.By ?? "", "created", s.CreatedUtc.HasValue ? (object)s.CreatedUtc.Value : "",
+                "expires", m != null ? (object)m.ExpiresUtc : "", "id", m != null ? m.Id : "");
+        }
+
+        static string FirstLine(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            string t = text.Trim();
+            int i = t.IndexOfAny(new char[] { '\r', '\n' });
+            if (i >= 0) t = t.Substring(0, i);
+            return t.Length > OutputChars ? t.Substring(0, OutputChars) : t;
+        }
+
+        static Dictionary<string, object> ReadFile(string f)
+        {
+            if (!File.Exists(f)) return null;
+            return Json.Parse(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
+        }
+
+        static void Write(string f, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(f));
+            string tmp = f + ".tmp";
+            File.WriteAllText(tmp, text, new UTF8Encoding(false));
+            if (File.Exists(f)) File.Delete(f);
+            File.Move(tmp, f);
+        }
+
         public static Record Load(string tenantKey, string scriptId)
         {
             string f = FileOf(tenantKey, scriptId);
             if (f == null || !Enabled) return null;
+            return LoadFile(f);
+        }
+
+        static Record LoadFile(string f)
+        {
             try
             {
-                if (!File.Exists(f)) return null;
-                Dictionary<string, object> d = Json.Parse(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
+                Dictionary<string, object> d = ReadFile(f);
                 if (d == null) return null;
                 Record r = new Record();
                 Dictionary<string, object> m = Json.Get(d, "message") as Dictionary<string, object>;
@@ -268,15 +508,63 @@ namespace NotifyVice
                     dev.User = Json.Str(x, "user") ?? "";
                     if (!string.IsNullOrEmpty(dev.Id)) r.Devices.Add(dev);
                 }
+                r.DeletedUtc = Json.Time(d, "deletedUtc");
+                Dictionary<string, object> meta = Json.Get(d, "meta") as Dictionary<string, object>;
+                if (meta != null) r.Meta = ReadMeta(meta);
+                if (Json.Get(d, "receipts") is List<object>)
+                {
+                    r.Receipts = new List<Receipt>();
+                    foreach (Dictionary<string, object> x in Json.Items(d, "receipts"))
+                    {
+                        Receipt rc = new Receipt();
+                        rc.DeviceId = Json.Str(x, "id") ?? "";
+                        rc.DeviceName = Json.Str(x, "name") ?? rc.DeviceId;
+                        rc.User = Json.Str(x, "user") ?? "";
+                        ResultKind k;
+                        if (Enum.TryParse(Json.Str(x, "result") ?? "", false, out k)) rc.Result = k;
+                        rc.TimeUtc = Json.Time(x, "time");
+                        rc.Output = Json.Str(x, "output") ?? "";
+                        rc.Targeted = Json.Get(x, "targeted") is bool && (bool)Json.Get(x, "targeted");
+                        r.Receipts.Add(rc);
+                    }
+                }
                 return r;
             }
             catch (Exception) { return null; }
         }
 
+        static Sent ReadMeta(Dictionary<string, object> d)
+        {
+            Sent s = new Sent();
+            Message m = new Message();
+            m.Id = Json.Str(d, "id") ?? m.Id;
+            m.Title = Json.Str(d, "title") ?? "";
+            DateTime? e = Json.Time(d, "expires");
+            if (e.HasValue) m.ExpiresUtc = e.Value;
+            Severity sev;
+            if (Enum.TryParse(Json.Str(d, "severity") ?? "", true, out sev)) m.Severity = sev;
+            Display dis;
+            if (Enum.TryParse(Json.Str(d, "display") ?? "", true, out dis)) m.Display = dis;
+            s.Message = m;
+            s.CreatedUtc = Json.Time(d, "created");
+            s.TargetText = Json.Str(d, "target") ?? "";
+            s.Delivery = Json.Str(d, "delivery") ?? "";
+            s.By = Json.Str(d, "by") ?? "";
+            return s;
+        }
+
         public static void Remove(string tenantKey, string scriptId)
         {
             string f = FileOf(tenantKey, scriptId);
-            try { if (f != null && File.Exists(f)) File.Delete(f); } catch (Exception) { }
+            try
+            {
+                lock (gate)
+                {
+                    if (f != null) written.Remove(f);
+                    if (f != null && File.Exists(f)) File.Delete(f);
+                }
+            }
+            catch (Exception) { }
         }
     }
 

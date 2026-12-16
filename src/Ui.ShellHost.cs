@@ -289,7 +289,7 @@ namespace NotifyVice
                     break;
                 case ShellCommands.Look: LookAround(); break;
                 case ShellCommands.SignIn: SignIn(); break;
-                case ShellCommands.AddTenant: ManageTenants(); break;
+                case ShellCommands.AddTenant: AddOrManageTenants(); break;
                 case ShellCommands.Refresh: Reload(); break;
                 case ShellCommands.Classic: SwitchLayout(LayoutChoice.Classic); break;
             }
@@ -357,6 +357,7 @@ namespace NotifyVice
                 if (Api == null) Menus.Add(m, "Sign in to " + tenant.Label + "…", delegate { SignIn(); });
                 else Menus.Add(m, "Sign out of " + tenant.Label, delegate { ShellSignOut(); });
             }
+            if (!demo) Menus.Add(m, "Add tenant…", delegate { AddTenant(); });
             if (!demo) Menus.Add(m, "Manage tenants…", delegate { ManageTenants(); });
             m.Show(anchor, at);
         }

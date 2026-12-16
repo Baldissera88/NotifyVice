@@ -62,6 +62,8 @@ namespace NotifyVice
             Seed("Restart for Windows updates tonight", "Your PC restarts tonight to finish the Windows updates. Save your work before you leave.", Severity.Warning, Display.Notification, "all Windows devices", -2, 46, false);
             Seed("New VPN client on Monday", "Cisco Secure Client replaces AnyConnect on Monday. You do not need to do anything. The VPN icon changes.", Severity.Information, Display.Notification, "group NV - All laptops", -30, 38, false);
             Seed("Phishing mails about pay slips", "Do not open mails about pay slips from outside the company today. Report them with the Report button in Outlook.", Severity.Urgent, Display.Window, "group NV - Finance", -75, 9, true);
+            // Sent ten days ago and expired nine days ago, so Clean up expired has something to show.
+            Seed("Printer maintenance on Friday", "The printers on floor 2 are serviced on Friday morning. Use the printers on floor 3 until noon.", Severity.Information, Display.Notification, "all Windows devices", -14400, 31, false);
         }
 
         static string Cap(string s)
@@ -257,6 +259,7 @@ namespace NotifyVice
                     Sent x = new Sent();
                     x.ScriptId = s.Sent.ScriptId;
                     x.DisplayName = s.Sent.DisplayName;
+                    x.Publisher = Meta.Publisher;
                     x.Description = s.Sent.Description;
                     x.CreatedUtc = s.Sent.CreatedUtc;
                     x.Message = s.Sent.Message;

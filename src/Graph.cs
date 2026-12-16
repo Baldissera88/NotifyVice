@@ -53,6 +53,10 @@ namespace NotifyVice
         public string Account = "";
         public string TenantId = "";
         public string TenantName = "";
+        // The default domain of the organization, such as fabrikam.com. Empty until the organization has been read.
+        public string DefaultDomain = "";
+        // The verified domains of the organization, in lower case. Empty until the organization has been read.
+        public List<string> VerifiedDomains = new List<string>();
 
         public GraphSession(string tenant, string clientId)
         {
@@ -404,6 +408,12 @@ namespace NotifyVice
             i = s.IndexOf(" - Operation ID", StringComparison.Ordinal);
             if (i > 0) s = s.Substring(0, i);
             return s;
+        }
+
+        // A request with the proxy, TLS and user agent settings of every call in NotifyVice.
+        public static HttpWebRequest NewRequest(string url)
+        {
+            return Request(url);
         }
 
         static HttpWebRequest Request(string url)

@@ -432,6 +432,27 @@ namespace NotifyVice
             assign.Changed += Safe.Wrap(delegate { Prefs.SetBool("AlsoAssign", assign.On); });
             l.Add(Bind("expiry", new SettingRow(Glyphs2.Clock, "Show for", null, hours)));
             l.Add(Bind("alsoassign", new SettingRow(Glyphs3.Globe, "Also reach devices that are off", null, assign)));
+            l.Add(Bind("cleanup", CleanupRow()));
+        }
+
+        SettingRow CleanupRow()
+        {
+            int policy = Cleanup.PolicyDays(NotifyPolicy.Live) ?? -1;
+            int now = policy >= 0 ? policy : Cleanup.Days(new PrefsSettingStore(), null);
+            int at = Array.IndexOf(Cleanup.Choices, now);
+            // A value that the policy sets and the choices do not have is shown as one more choice.
+            Segmented days = at < 0 && policy > 0
+                ? new Segmented("Off", "3 days", "7 days", "14 days", "30 days", Txt.Plural(policy, "day", "days"))
+                : new Segmented("Off", "3 days", "7 days", "14 days", "30 days");
+            days.Selected = at >= 0 ? at : (policy > 0 ? Cleanup.Choices.Length : 0);
+            days.Changed += Safe.Wrap(delegate { if (days.Selected < Cleanup.Choices.Length) Prefs.Set(Cleanup.PrefKey, Cli.Num(Cleanup.Choices[days.Selected])); });
+            SettingRow row = new SettingRow(Glyphs3.Delete, "Clean up expired messages", null, days);
+            if (policy >= 0)
+            {
+                Lock(row);
+                row.Desc = Locked + " " + (policy == 0 ? "Expired messages are not cleaned up automatically." : "Expired messages are cleaned up " + Txt.Plural(policy, "day", "days") + " after they expire.");
+            }
+            return row;
         }
 
         void BuildSignIn(List<Control> l)

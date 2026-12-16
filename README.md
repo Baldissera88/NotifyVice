@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.0.0" src="https://img.shields.io/badge/version-3.0.0-005fb8">
+  <img alt="Version 3.1.0" src="https://img.shields.io/badge/version-3.1.0-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -27,7 +27,13 @@ It is a companion to [LogVice](https://github.com/Baldissera88/LogVice), [Policy
 
 **Full guide:** [docs/GUIDE.md](docs/GUIDE.md) explains every part of NotifyVice, one task at a time.
 
-**On this page:** [What's new in 3.0](#whats-new-in-30) · [Versions](#versions) · [How it works](#how-it-works) · [Messages](#messages) · [Test on this PC](#test-on-this-pc) · [Brands](#brands) · [Sent messages](#sent-messages) · [Sign-in](#sign-in-and-permissions) · [Settings](#settings) · [Help and feedback](#help-and-feedback) · [Updates](#updates) · [The new layout](#the-new-layout) · [Command line](#command-line) · [Deploy, updates and policies](#deploy-updates-and-policies) · [Privacy](#privacy) · [Building](#building) · [Changelog](#changelog) · [License](#license)
+**On this page:** [What's new in 3.1](#whats-new-in-31) · [What's new in 3.0](#whats-new-in-30) · [Versions](#versions) · [How it works](#how-it-works) · [Messages](#messages) · [Test on this PC](#test-on-this-pc) · [Brands](#brands) · [Sent messages](#sent-messages) · [Sign-in](#sign-in-and-permissions) · [Settings](#settings) · [Help and feedback](#help-and-feedback) · [Updates](#updates) · [The new layout](#the-new-layout) · [Command line](#command-line) · [Deploy, updates and policies](#deploy-updates-and-policies) · [Privacy](#privacy) · [Building](#building) · [Changelog](#changelog) · [License](#license)
+
+## What's new in 3.1
+
+- **Add a tenant with one sign-in.** Add tenant > **Sign in with Microsoft**: pick your account, and NotifyVice finds the tenant ID, the name and the domain and adds the tenant signed in. Or type an email address or a domain and press **Find tenant**.
+- **Clean up expired messages.** **Clean up expired…** on the Sent tab deletes the remediations of expired messages from Intune, and an automatic clean-up does it 7 days after a message expired (Settings > New messages, or the `CleanupDays` policy).
+- **Results are kept.** Before deleting, NotifyVice saves the last results on your PC, so a deleted message stays in the Sent list with its results.
 
 ## What's new in 3.0
 
@@ -73,7 +79,8 @@ More in the [changelog](CHANGELOG.md).
 
 | Version | What it is |
 |---|---|
-| **3.0.0** | The look and shared parts of LogVice and TrackVice 3.0: themes, Settings, Help, updates, browser sign-in, a command palette and an optional new layout |
+| **3.1.0** | Add a tenant with one sign-in, and clean-up of expired messages in Intune, with the results kept |
+| 3.0.0 | The look and shared parts of LogVice and TrackVice 3.0: themes, Settings, Help, updates, browser sign-in, a command palette and an optional new layout |
 | 0.0.2 | Test on this PC, and brands with a sender, an icon and a banner |
 | 0.0.1 | First version: compose, send, Sent results, several tenants |
 
@@ -146,15 +153,17 @@ The **Sent** tab lists every message sent from NotifyVice in the tenant, also by
 | Expired, Withdrawn | It was not shown |
 | Failed | The script failed. The output shows why |
 
-Results are read every 30 seconds while the tab is open. **Send again to waiting** runs it again on devices that have not reported, **Reuse** starts a new message with the same text, **Withdraw** stops devices that have not shown it yet from showing it, and **Delete** removes the remediation from Intune.
+Results are read every 30 seconds while the tab is open, and saved on your PC. **Send again to waiting** runs it again on devices that have not reported, **Reuse** starts a new message with the same text, **Withdraw** stops devices that have not shown it yet from showing it, and **Delete** removes the remediation from Intune after saving the last results on your PC, so the message stays in the list, greyed, with its results.
 
 **Copy for ticket** (Ctrl+Shift+C) copies the message and what each device reported as plain text, for a ticket or a mail: the selected devices, or all of them, up to 200. **Export results** saves the same as a CSV file or an HTML report, and **Export the sent list** saves the list of messages as CSV. See [Copy for ticket and export](docs/GUIDE.md#copy-for-ticket-and-export).
+
+**Clean up expired…** lists the messages that have expired, all ticked, and **Delete from Intune** deletes their remediations. NotifyVice also cleans up by itself 7 days after a message expired: choose 3, 7, 14 or 30 days or Off in Settings > New messages, or fix it with the `CleanupDays` policy. It only deletes remediations NotifyVice made, in the tenant you are signed in to, and writes each deletion in the activity log. A deleted message stays in the list, greyed and marked **Deleted from Intune**, with the results it had, so Copy for ticket and Export still work. **Remove from this list** removes it.
 
 If the network is lost, NotifyVice keeps the lists it last read and says "No connection - showing what was read at 10:42", with **Retry**.
 
 ## Sign-in and permissions
 
-Add each tenant with its tenant ID or a domain such as `contoso.onmicrosoft.com`, and switch with the tenant button. NotifyVice signs in with the browser: it opens the Microsoft sign-in page, and on a PC joined to Microsoft Entra ID that is often single sign-on. If the browser cannot be used, NotifyVice changes to **Sign in with a code** by itself and says why, and you can choose the code yourself in the sign-in window. It uses the Microsoft Graph Command Line Tools app, or your own app registration per tenant. The tokens are kept in memory until NotifyVice closes, and nothing is saved.
+**Add tenant** > **Sign in with Microsoft** adds a tenant with one sign-in: pick the account, and NotifyVice reads the tenant ID, the organization name and the default domain, and keeps you signed in. You can also type an email address or a domain, such as `anna@fabrikam.com` or `fabrikam.com`, and press **Find tenant**: NotifyVice looks up the tenant ID in Microsoft's public sign-in metadata and signs in with that address. The tenant ID and client ID can still be typed under **Advanced**, where **Add without signing in** adds the tenant without a sign-in. Switch between tenants with the tenant button. NotifyVice signs in with the browser: it opens the Microsoft sign-in page, and on a PC joined to Microsoft Entra ID that is often single sign-on. If the browser cannot be used, NotifyVice changes to **Sign in with a code** by itself and says why, and you can choose the code yourself in the sign-in window. It uses the Microsoft Graph Command Line Tools app, or your own app registration per tenant. The tokens are kept in memory until NotifyVice closes, and nothing is saved.
 
 Delegated Microsoft Graph permissions:
 
@@ -257,13 +266,13 @@ gh attestation verify .\NotifyVice.msi -R Baldissera88/NotifyVice
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i NotifyVice.msi /qn` |
-| Uninstall command | `msiexec /x {750ED2D8-C1F2-407C-BD0A-CBA9932FDD80} /qn` |
-| Detection | MSI product code `{750ED2D8-C1F2-407C-BD0A-CBA9932FDD80}` (version 3.0.0) |
+| Uninstall command | `msiexec /x {30ACDAF6-2F37-4602-AD2E-865E53A1C7B3} /qn` |
+| Detection | MSI product code `{30ACDAF6-2F37-4602-AD2E-865E53A1C7B3}` (version 3.1.0) |
 | Upgrade code | `{EE9B8A6E-EA77-4DC9-AB06-16D2E6DB4A77}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. Add the new version as an app that supersedes the earlier one, or deploy the MSI over it: it upgrades in place. Users without administrator rights cannot install an update from the status bar, so on managed devices deploy new versions with Intune or ConfigMgr and turn the update check off.
 
-Policy values, set with the administrative template in [`policy/`](policy), turn features off for everyone, fix a choice or set the sign-in app. Import `NotifyVice.admx` and `en-US/NotifyVice.adml` in Intune under **Devices > Configuration > Import ADMX**, or copy them to the Group Policy central store. The files are revision 1.0.
+Policy values, set with the administrative template in [`policy/`](policy), turn features off for everyone, fix a choice or set the sign-in app. Import `NotifyVice.admx` and `en-US/NotifyVice.adml` in Intune under **Devices > Configuration > Import ADMX**, or copy them to the Group Policy central store. The files are revision 1.1.
 
 | Key | Value | Type | Data | What it does |
 |---|---|---|---|---|
@@ -271,13 +280,14 @@ Policy values, set with the administrative template in [`policy/`](policy), turn
 | `HKLM\SOFTWARE\Policies\NotifyVice` | `DisableUsageData` | DWORD | `1` | Turns off anonymous usage data, and the question about it |
 | `HKLM\SOFTWARE\Policies\NotifyVice` | `Layout` | String | `Classic` or `New` | Not a switch: fixes the layout and hides the buttons that change it |
 | `HKLM\SOFTWARE\Policies\NotifyVice` | `SignInMethod` | String | `Browser` or `DeviceCode` | Not a switch: fixes how users sign in |
+| `HKLM\SOFTWARE\Policies\NotifyVice` | `CleanupDays` | DWORD | `0` to `365` | Not a switch: deletes NotifyVice's remediations this many days after a message expired; `0` turns the clean-up off |
 | `HKLM\SOFTWARE\Policies\NotifyVice` | `GraphClientId` | String | A client ID | Not a switch: the app registration the sign-in uses for every tenant, instead of the default or the one set per tenant |
 
 ## Privacy
 
 NotifyVice has no server of its own. In short:
 
-- **Microsoft Graph.** Your messages, the devices and groups of your tenant, and the results go between your PC and Microsoft Graph, and nowhere else. Tokens stay in memory.
+- **Microsoft Graph.** Your messages, the devices and groups of your tenant, and the results go between your PC and Microsoft Graph, and nowhere else. Tokens stay in memory. **Find tenant** asks `login.microsoftonline.com` for the public sign-in metadata of the domain you typed.
 - **GitHub.** The update check asks `api.github.com` for the latest release, and an update you install is downloaded from `github.com`. Nothing about you, the tenant or the messages is sent.
 - **Anonymous usage data.** Off until you turn it on. Then, once a day, NotifyVice sends counts of which features were used, with the version and the Windows build. Never the text, title or link of a message, or the name of a tenant, device, group, user or brand. Settings > Data and privacy shows the exact text first.
 - **Report a problem** and **Suggest a feature** show what goes along, and you send it yourself.

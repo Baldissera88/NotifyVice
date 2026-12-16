@@ -46,4 +46,10 @@ A message you have not sent is lost when you close NotifyVice. Drafts would keep
 - **Save as a draft** from Compose, and open it again from a list.
 - **Drafts stay on your PC**, and can be shared through the brand folder if you choose.
 
+### 7. Customers from Partner Center
+
+For consultants who manage customers through Partner Center with granular delegated admin (GDAP): list the customer tenants from the partner tenant and add the ones you tick, without signing in to each one first.
+
+- **Needs** the extra permission `DelegatedAdminRelationship.Read.All` in the partner tenant, so it would be an option, not the default.
+
 Wishes are welcome: Help > Suggest a feature.

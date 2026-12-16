@@ -104,7 +104,11 @@ The **Sent** tab lists every message sent from NotifyVice in the tenant, also by
 - **Send again to waiting** runs it again on devices that have not reported. Users who saw it do not see it again.
 - **Reuse** starts a new message with the same text.
 - **Withdraw** stops devices that have not shown it yet from showing it, and removes the notification where it is still in the notification center.
-- **Delete** removes the remediation from Intune.
+- **Delete** removes the remediation from Intune. NotifyVice first reads the results a last time and keeps them on your PC, and the message stays in the list, greyed, with its results.
+
+**Clean up expired messages.** **Clean up expired…** above the list shows the messages that have expired, all ticked. **Delete from Intune** reads their results one last time, saves them on your PC and deletes the remediations. NotifyVice also does this by itself: Settings > New messages > **Clean up expired messages** deletes NotifyVice's remediations 3, 7, 14 or 30 days after the message expired, or never (Off). The default is 7 days, and the policy `CleanupDays` can fix it. The automatic clean-up only deletes remediations NotifyVice made, only in the tenant you are signed in to, never while a send runs and never in the demo tenant, and writes each deletion in the activity log.
+
+**Deleted messages.** A message deleted from Intune stays in the list from the copy on your PC: greyed, with **Deleted from Intune** in the Results column and the results it had. Copy for ticket and Export work as before. **Remove from this list** removes the copy from your PC.
 
 **No connection.** If the network is lost while NotifyVice reads, it keeps the lists it last read and shows "No connection - showing what was read at 10:42" with **Retry**. It reads again when the network is back.
 
@@ -124,7 +128,13 @@ An export holds at most 100,000 rows. The suggested file name is `NotifyVice-<ti
 
 ## Tenants and sign-in
 
-Add each tenant with **Tenant** > **Manage tenants** (Ctrl+T), with its tenant ID or a domain such as `contoso.onmicrosoft.com`. Switch with the tenant button. Each tenant has its own sender and an optional client ID.
+**Add a tenant.** Choose **Add tenant** on the Start page, in the purple bar, in the tenant menu (Ctrl+T) or under Tenants:
+
+- **Sign in with Microsoft** opens the account picker. Pick the account of the tenant. NotifyVice reads the tenant ID, the organization name and the default domain, fills in the name and the sender, and adds the tenant signed in. Change the name or the sender if you like, and select **Add tenant**.
+- Or type an **email address or domain**, such as `anna@fabrikam.com` or `fabrikam.com`, and select **Find tenant**. NotifyVice looks up the tenant ID in Microsoft's public sign-in metadata, without signing in, and then opens the sign-in with that address filled in. This helps when the browser would otherwise pick another account.
+- **Advanced** has the manual fields: a tenant ID or domain, and a client ID, with a name and a sender. **Add without signing in** adds the tenant from them; NotifyVice signs in the first time you use it.
+
+A tenant that is already in the list is not added twice: NotifyVice says so and switches to it. Switch between tenants with the tenant button. Each tenant has its own sender and an optional client ID, which you change under Tenants > **Change**.
 
 **Browser sign-in.** NotifyVice opens the Microsoft sign-in page in your browser. On a PC joined to Microsoft Entra ID, with Microsoft Edge, this is often single sign-on. The browser comes back to your PC on `http://localhost`, and NotifyVice waits up to 3 minutes.
 
@@ -296,7 +306,7 @@ powershell.exe -ExecutionPolicy Bypass -File .\test.ps1
 
 ## Policies
 
-Import `policy/NotifyVice.admx` and `policy/en-US/NotifyVice.adml` in Intune under **Devices > Configuration > Import ADMX**, or copy them to the Group Policy central store. They are revision 1.0, with the category **NotifyVice**. All values are under `HKLM\SOFTWARE\Policies\NotifyVice`.
+Import `policy/NotifyVice.admx` and `policy/en-US/NotifyVice.adml` in Intune under **Devices > Configuration > Import ADMX**, or copy them to the Group Policy central store. They are revision 1.1, with the category **NotifyVice**. All values are under `HKLM\SOFTWARE\Policies\NotifyVice`.
 
 | Policy | Value | Type | Data |
 |---|---|---|---|
@@ -304,6 +314,7 @@ Import `policy/NotifyVice.admx` and `policy/en-US/NotifyVice.adml` in Intune und
 | Turn off usage data | `DisableUsageData` | DWORD | `1` |
 | Layout of the NotifyVice window | `Layout` | String | `Classic` or `New` |
 | How users sign in to Microsoft Entra ID | `SignInMethod` | String | `Browser` or `DeviceCode` |
+| Clean up expired messages | `CleanupDays` | DWORD | `0` to `365` days after a message expired; `0` is off |
 | Client ID for the sign-in to Intune | `GraphClientId` | String | A client ID such as `00000000-0000-0000-0000-000000000000` |
 
 A setting that a policy fixes shows **Set by your organization.** in Settings and cannot be changed. `GraphClientId` must be a GUID; anything else is ignored. Settings > Data and privacy lists the policies in force on the PC.

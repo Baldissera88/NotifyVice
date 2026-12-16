@@ -572,8 +572,13 @@ namespace NotifyVice
             }
             if (!demo)
             {
-                a = PaletteAction(RealTenantCount() == 0 ? "Add a tenant" : "Manage tenants", "Add, change or remove the tenants you send to", "tenant customer client id", Glyphs3.Org, "", delegate { ManageTenants(); });
+                a = PaletteAction(RealTenantCount() == 0 ? "Add a tenant" : "Manage tenants", "Add, change or remove the tenants you send to", "tenant customer client id", Glyphs3.Org, "", delegate { AddOrManageTenants(); });
                 l.Add(a);
+                if (RealTenantCount() > 0)
+                {
+                    a = PaletteAction("Add a tenant", "Sign in with Microsoft to connect another tenant", "tenant customer sign in connect", Glyphs3.Add, "", delegate { AddTenant(); });
+                    l.Add(a);
+                }
             }
             a = PaletteAction("Manage brands", "Icons, banners and senders for your messages", "brand logo team banner icon", Glyphs2.Palette, "", delegate { ManageBrands(); });
             l.Add(a);
@@ -593,6 +598,9 @@ namespace NotifyVice
             l.Add(a);
             a = PaletteAction("Export the sent list", "Every message sent from this tenant, as CSV", "export spreadsheet excel file", Glyphs.Export, "", delegate { ExportSentList(); });
             a.Enabled = sent.Count > 0;
+            l.Add(a);
+            a = PaletteAction("Clean up expired messages", "Delete the messages that have expired from Intune, and keep their results", "cleanup delete remove old expired remediation", Glyphs3.Delete, "", delegate { OpenCleanup(); });
+            a.Enabled = Api != null && !busy && Cleanup.Expired(sent, DateTime.UtcNow).Count > 0;
             l.Add(a);
             a = PaletteAction("Open the activity log in LogVice", "What NotifyVice created, sent and deleted", "log logvice audit", Glyphs.Log, "", delegate { OpenInLogVice(ActivityLog.FilePath); });
             l.Add(a);

@@ -114,6 +114,9 @@ namespace NotifyVice
                 "expiry hours days expire until how long", "ExpiryHours", "24"),
             D("alsoassign", Messages, "Also reach devices that are off", "When a message to groups or all devices is sent now, also assign it to run once, so devices that are off show it when they check in.", null,
                 "assign check-in off devices later", "AlsoAssign", "1"),
+            D("cleanup", Messages, "Clean up expired messages", "Delete a message from Intune this many days after it expires. Off keeps every message until you delete it.",
+                "Only messages that NotifyVice sent, in the tenant you are signed in to. NotifyVice reads the results a last time and keeps them on this PC, so the message stays in the Sent list. Every deletion is written to the activity log. A policy can fix the number of days.",
+                "cleanup clean up delete expired remediation old automatic days intune", "CleanupDays", "7"),
 
             D("signinmethod", SignIn, "Sign in with", "The browser opens the Microsoft sign-in page. A code is typed on microsoft.com/devicelogin from any device.",
                 "NotifyVice falls back to the code if the browser cannot be used. Tokens are kept in memory only. A policy can fix the method.",

@@ -173,6 +173,7 @@ namespace NotifyVice
                 Item(w, "Sent by", s.By);
                 Item(w, "To", s.TargetText);
                 Item(w, "Delivery", s.Delivery);
+                if (s.Deleted) Item(w, "Status", "Deleted from Intune" + (s.DeletedUtc.HasValue ? " " + TicketText.When(s.DeletedUtc) : "") + ". The results are the last ones read before it was deleted");
                 Item(w, "Results", s.ReceiptsRead ? s.Summary : "not read yet");
             }
             Item(w, "Exported", exported.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));

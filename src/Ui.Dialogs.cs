@@ -17,6 +17,11 @@ namespace NotifyVice
         public GraphTenant Api;
         // How the sign-in ended: "browser", "code" (chosen), or "fallback" (the browser could not be used, so the code was). Null until it ends.
         public string MethodUsed;
+        // The session that was signed in, for a caller that needs the account and tenant ID.
+        public GraphSession Session;
+        // A user name for the Microsoft sign-in page, or null. SelectAccount asks which account to use instead.
+        public string LoginHint;
+        public bool SelectAccount;
         readonly Tenant tenant;
         // Browser or DeviceCode when the policy fixes the method, or null.
         readonly string forced;
@@ -122,7 +127,7 @@ namespace NotifyVice
                 BrowserSession s = null;
                 try
                 {
-                    s = session.StartBrowser(null, false);
+                    s = session.StartBrowser(LoginHint, SelectAccount);
                     try { MainForm.OpenUrlOrThrow(s.Url); }
                     catch (Exception ex)
                     {
@@ -200,6 +205,7 @@ namespace NotifyVice
             Ui(g, delegate
             {
                 Api = api;
+                Session = session;
                 MethodUsed = method;
                 DialogResult = DialogResult.OK;
                 Close();
@@ -245,6 +251,8 @@ namespace NotifyVice
     {
         readonly List<Tenant> list;
         public bool Changed;
+        // Set when a tenant was connected with the Add tenant window. The caller saves it and switches to it.
+        public TenantAdded Added;
 
         public TenantsDialog(Theme t) : base("Tenants", t)
         {
@@ -253,7 +261,7 @@ namespace NotifyVice
             FlatButton bAdd = new FlatButton("Add tenant", Glyphs3.Add);
             bAdd.Dock = DockStyle.Left;
             bAdd.ApplyTheme(t);
-            bAdd.Click += Safe.Wrap(delegate { Edit(null); });
+            bAdd.Click += Safe.Wrap(delegate { Connect(); });
             footer.Controls.Add(bAdd);
             Fill();
         }
@@ -262,7 +270,7 @@ namespace NotifyVice
         {
             Clear();
             Add(new SectionTitle("Tenants"));
-            if (list.Count == 0) Add(new SettingRow(Glyphs3.Org, "No tenants yet", "Add a tenant with its tenant ID or a domain such as contoso.onmicrosoft.com. You sign in to each tenant when you use it.", null));
+            if (list.Count == 0) Add(new SettingRow(Glyphs3.Org, "No tenants yet", "Select Add tenant and sign in with Microsoft. NotifyVice finds the tenant ID and the name by itself.", null));
             foreach (Tenant tn in list)
             {
                 Tenant x = tn;
@@ -287,30 +295,27 @@ namespace NotifyVice
             Fill();
         }
 
+        // Opens the Add tenant window. When a tenant comes back, this window closes and the main window takes over.
+        void Connect()
+        {
+            using (AddTenantDialog d = new AddTenantDialog(theme, list))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK || d.Added == null) return;
+                Added = d.Added;
+            }
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
         void Edit(Tenant existing)
         {
             using (TenantDialog d = new TenantDialog(theme, existing))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                if (existing == null)
-                {
-                    foreach (Tenant x in list)
-                    {
-                        if (x.Key == d.Result.Key)
-                        {
-                            MessageBox.Show(this, x.Label + " is already in the list.", "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            return;
-                        }
-                    }
-                    list.Add(d.Result);
-                }
-                else
-                {
-                    existing.Name = d.Result.Name;
-                    existing.Id = d.Result.Id;
-                    existing.Sender = d.Result.Sender;
-                    existing.ClientId = d.Result.ClientId;
-                }
+                existing.Name = d.Result.Name;
+                existing.Id = d.Result.Id;
+                existing.Sender = d.Result.Sender;
+                existing.ClientId = d.Result.ClientId;
                 Save();
             }
         }
@@ -324,27 +329,24 @@ namespace NotifyVice
         // The client ID of the tenant is kept as it is when the policy sets one.
         readonly string keptClient;
 
-        public TenantDialog(Theme t, Tenant existing) : base(existing == null ? "Add tenant" : "Change " + existing.Label, t)
+        public TenantDialog(Theme t, Tenant existing) : base("Change " + existing.Label, t)
         {
             Size = new Size(Dpi.S(700), Dpi.S(560));
-            keptClient = existing == null ? "" : existing.ClientId;
-            if (existing != null)
-            {
-                name.Text = existing.Name;
-                id.Text = existing.Id;
-                sender.Text = existing.Sender;
-                client.Text = existing.ClientId;
-            }
+            keptClient = existing.ClientId;
+            name.Text = existing.Name;
+            id.Text = existing.Id;
+            sender.Text = existing.Sender;
+            client.Text = existing.ClientId;
             Add(new SectionTitle("Tenant"));
-            Add(Row(Glyphs3.Edit, "Name", "What NotifyVice shows, such as the customer name.", name));
-            Add(Row(Glyphs3.Org, "Tenant ID or domain", "The directory (tenant) ID, or a domain of the tenant such as contoso.onmicrosoft.com.", id));
-            Add(Row(Glyphs3.Bell, "Sender", "Shown on every message, such as Contoso IT. Can be changed per message.", sender));
+            Add(Row(Glyphs3.Edit, "Name", "What NotifyVice shows, such as the customer name. For example Contoso.", name));
+            Add(Row(Glyphs3.Org, "Tenant ID or domain", "The directory (tenant) ID, or a domain of the tenant. For example contoso.onmicrosoft.com.", id));
+            Add(Row(Glyphs3.Bell, "Sender", "Shown on every message. For example Contoso IT. Can be changed per message.", sender));
             Add(new SectionTitle("Sign-in app"));
-            Add(Row(Glyphs3.Lock, "Client ID", NotifyPolicy.ClientId(NotifyPolicy.Live) != null ? "Set by your organization." : "Leave empty to sign in with Microsoft Graph Command Line Tools. Set your own app registration (public client, with the delegated permissions) when that app is blocked in the tenant.", client));
-            name.HandleCreated += delegate { MainForm.Cue(name, "Contoso"); };
-            id.HandleCreated += delegate { MainForm.Cue(id, "contoso.onmicrosoft.com"); };
-            sender.HandleCreated += delegate { MainForm.Cue(sender, "Contoso IT"); };
-            client.HandleCreated += delegate { MainForm.Cue(client, GraphSession.DefaultClientId); };
+            Add(Row(Glyphs3.Lock, "Client ID", NotifyPolicy.ClientId(NotifyPolicy.Live) != null ? "Set by your organization." : "Optional. Leave empty to sign in with Microsoft Graph Command Line Tools. Set your own app registration (public client, with the delegated permissions) when that app is blocked in the tenant.", client));
+            name.HandleCreated += delegate { MainForm.Cue(name, "for example Contoso"); };
+            id.HandleCreated += delegate { MainForm.Cue(id, "for example contoso.onmicrosoft.com"); };
+            sender.HandleCreated += delegate { MainForm.Cue(sender, "for example Contoso IT"); };
+            client.HandleCreated += delegate { MainForm.Cue(client, "for example 11111111-2222-3333-4444-555555555555"); };
             if (NotifyPolicy.ClientId(NotifyPolicy.Live) != null)
             {
                 client.Text = NotifyPolicy.ClientId(NotifyPolicy.Live);

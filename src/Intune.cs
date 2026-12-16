@@ -45,14 +45,23 @@ namespace NotifyVice
             get { return g.Account; }
         }
 
+        public GraphSession Session
+        {
+            get { return g; }
+        }
+
         public void ReadOrganization()
         {
             try
             {
-                Dictionary<string, object> r = g.Get("organization?$select=id,displayName");
+                Dictionary<string, object> r = g.Get("organization?$select=id,displayName,verifiedDomains");
                 foreach (Dictionary<string, object> o in Json.Items(r, "value"))
                 {
                     g.TenantName = Json.Str(o, "displayName") ?? g.TenantName;
+                    if (g.TenantId.Length == 0) g.TenantId = Json.Str(o, "id") ?? "";
+                    string domains = Json.Serialize(Json.Get(o, "verifiedDomains"));
+                    g.DefaultDomain = TenantLookup.DefaultDomain(domains) ?? g.DefaultDomain;
+                    g.VerifiedDomains = TenantLookup.DomainNames(domains);
                     break;
                 }
             }
@@ -232,6 +241,7 @@ namespace NotifyVice
                 Sent s = new Sent();
                 s.ScriptId = Json.Str(d, "id");
                 s.DisplayName = name;
+                s.Publisher = Json.Str(d, "publisher");
                 s.Description = Json.Str(d, "description") ?? "";
                 s.CreatedUtc = Json.Time(d, "createdDateTime");
                 Meta.Read(s);

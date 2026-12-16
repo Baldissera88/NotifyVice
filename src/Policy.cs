@@ -97,6 +97,7 @@ namespace NotifyVice
         public const string Layout = "Layout";
         public const string SignInMethod = "SignInMethod";
         public const string GraphClientId = "GraphClientId";
+        public const string CleanupDays = "CleanupDays";
 
         public static IRegSource Live = new LiveRegistry();
 
@@ -139,6 +140,8 @@ namespace NotifyVice
             string method = SignInMethods.Normalize(Text(reg, SignInMethod));
             if (method != null) lines.Add("The sign-in method is set to " + method + ".");
             if (ClientId(reg) != null) lines.Add("The sign-in app (client ID) is set.");
+            int? days = Cleanup.PolicyDays(reg);
+            if (days.HasValue) lines.Add(days.Value == 0 ? "The automatic clean-up of expired messages is off." : "Expired messages are cleaned up " + Txt.Plural(days.Value, "day", "days") + " after they expire.");
             return lines;
         }
     }

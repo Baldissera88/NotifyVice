@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.1" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <displayName>NotifyVice</displayName>
   <description>Policy settings for the NotifyVice message tool.</description>
   <resources>
     <stringTable>
       <string id="NotifyVice">NotifyVice</string>
       <string id="SUPPORTED_NotifyVice_3_0">NotifyVice 3.0.0 or later</string>
+      <string id="SUPPORTED_NotifyVice_3_1">NotifyVice 3.1.0 or later</string>
       <string id="DisableUpdateCheck">Turn off the update check</string>
       <string id="DisableUpdateCheck_Help">NotifyVice checks GitHub a few seconds after it starts, and then every 6 hours, for a newer version. When there is one, the status bar says so, and the user can install it from NotifyVice: it downloads the files from GitHub, checks them against the release's SHA-256 checksums and runs the installer. The check sends nothing about the user, the tenant or the messages.
 
@@ -54,6 +55,14 @@ If you enable this policy, NotifyVice uses this client ID for every tenant, and 
 If you disable or do not configure this policy, users can set a client ID per tenant, and otherwise NotifyVice uses the Microsoft Graph Command Line Tools app.
 
 The policy is the registry value GraphClientId (string) under HKLM\SOFTWARE\Policies\NotifyVice.</string>
+      <string id="CleanupDays">Clean up expired messages after this many days</string>
+      <string id="CleanupDays_Help">Every message NotifyVice sends is a remediation in Intune that stays there until somebody deletes it. NotifyVice can delete the ones that have expired. After it has read the sent messages of the tenant the user is signed in to, it deletes the remediations that NotifyVice created, and only those, that expired more than this many days ago. Before it deletes one, it reads the results a last time and keeps them on this PC, so the message and what the devices reported stay in the Sent list, and every deletion is written to the activity log.
+
+If you enable this policy, enter the number of days. Enter 0 to turn the automatic clean-up off. NotifyVice uses this value and the choice in Settings &gt; New messages is fixed. The button Clean up expired on the Sent tab still lets the user delete expired messages by hand.
+
+If you disable or do not configure this policy, users choose in Settings &gt; New messages: Off, 3, 7, 14 or 30 days. The default is 7 days.
+
+The policy is the registry value CleanupDays (DWORD, 0 to 365, 0 = off) under HKLM\SOFTWARE\Policies\NotifyVice.</string>
     </stringTable>
     <presentationTable>
       <presentation id="Layout">
@@ -66,6 +75,9 @@ The policy is the registry value GraphClientId (string) under HKLM\SOFTWARE\Poli
         <textBox refId="GraphClientId">
           <label>Client ID</label>
         </textBox>
+      </presentation>
+      <presentation id="CleanupDays">
+        <decimalTextBox refId="CleanupDays" defaultValue="7" spinStep="1">Days after a message expires (0 = off):</decimalTextBox>
       </presentation>
     </presentationTable>
   </resources>

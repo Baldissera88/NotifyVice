@@ -17,7 +17,9 @@ Microsoft's and GitHub's own privacy statements apply to those connections: [Mic
 
 ## What goes to Microsoft Graph
 
-The message you write goes into the remediation's detection script in your tenant, with its title, text, severity, link, sender, brand pictures and the time it is shown until. The remediation is named `NotifyVice | <title> | <time>`. Everyone who can read remediations in the tenant can read the message. Devices report back one line each, with the result, the user's name and the time, and NotifyVice reads those lines from the device run states. NotifyVice also reads the Windows devices and the groups of the tenant, to let you choose who gets a message.
+The message you write goes into the remediation's detection script in your tenant, with its title, text, severity, link, sender, brand pictures and the time it is shown until. The remediation is named `NotifyVice | <title> | <time>`. Everyone who can read remediations in the tenant can read the message. Devices report back one line each, with the result, the user's name and the time, and NotifyVice reads those lines from the device run states. NotifyVice also reads the Windows devices and the groups of the tenant, to let you choose who gets a message, and the name and domains of the organization when you add a tenant.
+
+**Find tenant** in Add tenant asks `login.microsoftonline.com` for the public sign-in metadata of the domain you typed, to find the tenant ID. Only the domain is sent, not the part before the @.
 
 Tokens are kept in memory and never written to disk. They are gone when NotifyVice closes, and signing out of a tenant removes them at once.
 
@@ -60,7 +62,7 @@ They send nothing by themselves. NotifyVice shows the text first: the NotifyVice
 |---|---|---|
 | Settings, the list of tenants (name, tenant ID, sender, optional client ID), window position and the usage data choice | `HKEY_CURRENT_USER\Software\NotifyVice` | Delete the key |
 | The activity log: what NotifyVice created, sent, withdrew and deleted, and who did it | `%LOCALAPPDATA%\NotifyVice\NotifyVice.log` | Delete the file |
-| A copy of each sent message and the devices it went to | `%LOCALAPPDATA%\NotifyVice\Sent` | Delete the folder |
+| A copy of each sent message, the devices it went to and the last results each device reported (device, user, result, time, first line of the output), also after the message is deleted from Intune | `%LOCALAPPDATA%\NotifyVice\Sent` | Delete the folder, or **Remove from this list** on a deleted message |
 | The files of an update, and its log | `%LOCALAPPDATA%\NotifyVice\Updates` | Delete the folder. NotifyVice also clears old ones |
 | Brands: sender, icon and banner | `%LOCALAPPDATA%\NotifyVice\Brands`, or the **Brand folder** you chose in Settings | Delete the folder |
 | Files you save: exports, scripts | Where you save them | Delete the files |
@@ -73,5 +75,5 @@ They send nothing by themselves. NotifyVice shows the text first: the NotifyVice
 1. Uninstall NotifyVice, or delete `NotifyVice.exe`.
 2. Delete the folder `%LOCALAPPDATA%\NotifyVice`.
 3. Delete the key `HKEY_CURRENT_USER\Software\NotifyVice`.
-4. Delete the remediations that start with `NotifyVice |` in Intune under **Devices > Scripts and remediations**, or select **Delete** on each message in the Sent tab before you remove NotifyVice.
+4. Delete the remediations that start with `NotifyVice |` in Intune under **Devices > Scripts and remediations**, or use **Clean up expired…** and **Delete** in the Sent tab before you remove NotifyVice.
 5. If you turned usage data on, turn it off first under Settings > Data and privacy, so the install ID is deleted.

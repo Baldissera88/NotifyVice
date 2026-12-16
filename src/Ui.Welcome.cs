@@ -612,7 +612,7 @@ namespace NotifyVice
                     break;
                 case StartPage.Tenant:
                     if (tenant != null && Api == null) SignIn();
-                    else ManageTenants();
+                    else AddOrManageTenants();
                     RefreshWelcome();
                     break;
                 case StartPage.Look:

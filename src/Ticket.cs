@@ -37,6 +37,7 @@ namespace NotifyVice
             Line(b, "Delivery", s.Delivery);
             if (m != null) Line(b, "Shown until", When(m.ExpiresUtc));
             if (s.Withdrawn) Line(b, "Status", "Withdrawn");
+            if (s.Deleted) Line(b, "Status", "Deleted from Intune" + (s.DeletedUtc.HasValue ? " " + When(s.DeletedUtc) : "") + ". The results are the last ones read before it was deleted");
             Line(b, "Results", s.ReceiptsRead ? s.Summary : "not read yet");
             b.Append("\r\n");
 

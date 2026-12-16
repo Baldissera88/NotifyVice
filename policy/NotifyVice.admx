@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.1" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
   <policyNamespaces>
     <target prefix="notifyvice" namespace="Baldissera88.Policies.NotifyVice" />
     <using prefix="windows" namespace="Microsoft.Policies.Windows" />
@@ -8,6 +8,7 @@
   <supportedOn>
     <definitions>
       <definition name="SUPPORTED_NotifyVice_3_0" displayName="$(string.SUPPORTED_NotifyVice_3_0)" />
+      <definition name="SUPPORTED_NotifyVice_3_1" displayName="$(string.SUPPORTED_NotifyVice_3_1)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -75,6 +76,13 @@
       <supportedOn ref="SUPPORTED_NotifyVice_3_0" />
       <elements>
         <text id="GraphClientId" valueName="GraphClientId" required="true" />
+      </elements>
+    </policy>
+    <policy name="CleanupDays" class="Machine" displayName="$(string.CleanupDays)" explainText="$(string.CleanupDays_Help)" presentation="$(presentation.CleanupDays)" key="Software\Policies\NotifyVice">
+      <parentCategory ref="NotifyVice" />
+      <supportedOn ref="SUPPORTED_NotifyVice_3_1" />
+      <elements>
+        <decimal id="CleanupDays" valueName="CleanupDays" minValue="0" maxValue="365" required="true" />
       </elements>
     </policy>
   </policies>

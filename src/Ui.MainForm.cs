@@ -30,6 +30,8 @@ namespace NotifyVice
         readonly Dictionary<string, ITenantApi> sessions = new Dictionary<string, ITenantApi>();
         List<Device> allDevices;
         List<Sent> sent = new List<Sent>();
+        // Messages deleted in the made-up tenant. Nothing of it is kept on this PC.
+        readonly List<Sent> demoArchive = new List<Sent>();
         readonly List<Activity> activities = new List<Activity>();
         readonly List<Group> targetGroups = new List<Group>();
         readonly ManualResetEvent closing = new ManualResetEvent(false);
@@ -130,6 +132,12 @@ namespace NotifyVice
         partial void CopyForTicket();
         partial void ExportResults(bool html);
         partial void ExportSentList();
+        partial void AddCleanupBar(Control host);
+        partial void RefreshCleanup();
+        partial void SentButtons(Sent s);
+        partial void AutoCleanup(List<Sent> hist);
+        partial void RunPendingCleanup();
+        partial void RemoveFromList(Sent s);
         partial void ShowWelcome();
         partial void LookAround();
         partial void GoBack();
@@ -545,12 +553,23 @@ namespace NotifyVice
             messages.Col("To", 180, delegate (Sent s) { return s.TargetText; }).Fill = true;
             messages.Col("Until", 130, delegate (Sent s) { return s.Message != null ? Txt.LocalShort(s.Message.ExpiresUtc) : ""; });
             messages.Col("By", 160, delegate (Sent s) { return s.By; });
-            messages.Col("Results", 200, delegate (Sent s) { return s.Summary; });
-            messages.ForeColor = delegate (Sent s) { return s.Message != null && s.Message.ExpiresUtc < DateTime.UtcNow ? theme.Text3 : Color.Empty; };
+            messages.Col("Results", 200, delegate (Sent s) { return s.Deleted ? "Deleted from Intune" : s.Summary; });
+            messages.ForeColor = delegate (Sent s) { return s.Deleted || (s.Message != null && s.Message.ExpiresUtc < DateTime.UtcNow) ? theme.Text3 : Color.Empty; };
             messages.EmptyText = "No messages sent from NotifyVice in this tenant.";
             messages.SelectionChanged += delegate { MessageSelected(true); };
             messages.MenuExtras = delegate (ContextMenuStrip m, Sent s)
             {
+                if (s.Deleted)
+                {
+                    Menus.Add(m, "Copy for ticket", delegate { CopyForTicket(); });
+                    Menus.Add(m, "Export results as CSV", delegate { ExportResults(false); });
+                    Menus.Add(m, "Export results as HTML report", delegate { ExportResults(true); });
+                    Menus.Add(m, "Export the list of sent messages", delegate { ExportSentList(); });
+                    Menus.Separator(m);
+                    Menus.Add(m, "Reuse as a new message", delegate { Reuse(s); });
+                    Menus.Add(m, "Remove from this list…", delegate { DeleteSent(s); });
+                    return;
+                }
                 Menus.Add(m, "Read results", delegate { ReadResults(s, true); });
                 Menus.Add(m, "Copy for ticket", delegate { CopyForTicket(); });
                 Menus.Add(m, "Export results as CSV", delegate { ExportResults(false); });
@@ -560,6 +579,7 @@ namespace NotifyVice
                 Menus.Add(m, "Reuse as a new message", delegate { Reuse(s); });
                 Menus.Add(m, "Withdraw…", delegate { Withdraw(s); });
                 Menus.Add(m, "Delete from Intune…", delegate { DeleteSent(s); });
+                Menus.Add(m, "Clean up expired…", delegate { OpenCleanup(); });
                 Menus.Separator(m);
                 Menus.Add(m, "Copy remediation ID", delegate { Menus.Copy(s.ScriptId); });
                 Menus.Add(m, "Open in Intune", delegate { OpenUrl("https://intune.microsoft.com/#view/Microsoft_Intune_Enrollment/UXAnalyticsScriptMenu/~/overview/id/" + s.ScriptId); });
@@ -634,6 +654,7 @@ namespace NotifyVice
             sp.Orientation = Orientation.Horizontal;
             sp.SplitterWidth = Dpi.S(6);
             sp.Panel1.Controls.Add(Card(messages.Grid));
+            AddCleanupBar(sp.Panel1);
             sp.Panel2.Controls.Add(lower);
             Panel host = new Panel();
             host.Dock = DockStyle.Fill;
@@ -954,7 +975,7 @@ namespace NotifyVice
             UpdateHeader();
             if (t == null)
             {
-                Banner("Add a tenant to send messages. You can already write a message and test it on this PC.", false, "Add tenant", Glyphs3.Add, delegate { ManageTenants(); });
+                Banner("Add a tenant to send messages. You can already write a message and test it on this PC.", false, "Add tenant", Glyphs3.Add, delegate { AddTenant(); });
                 Status("No tenant yet.");
                 FirstRead();
             }
@@ -992,7 +1013,7 @@ namespace NotifyVice
 
         void SignIn()
         {
-            if (tenant == null) { ManageTenants(); return; }
+            if (tenant == null) { AddTenant(); return; }
             using (SignInDialog d = new SignInDialog(theme, tenant))
             {
                 if (d.ShowDialog(this) != DialogResult.OK || d.Api == null)
@@ -1027,6 +1048,7 @@ namespace NotifyVice
                     Status("Signed out of " + tenant.Label + ".");
                 });
             }
+            if (!demo) Menus.Add(m, "Add tenant…", delegate { AddTenant(); });
             if (!demo) Menus.Add(m, "Manage tenants…", delegate { ManageTenants(); });
             m.Show(bTenant, new Point(0, bTenant.Height));
         }
@@ -1036,6 +1058,7 @@ namespace NotifyVice
             using (TenantsDialog d = new TenantsDialog(theme))
             {
                 d.ShowDialog(this);
+                if (d.Added != null) { AdoptTenant(d.Added); return; }
                 if (!d.Changed) return;
             }
             int before = RealTenantCount();
@@ -1078,6 +1101,7 @@ namespace NotifyVice
                 Ui(delegate
                 {
                     busy = false;
+                    RunPendingCleanup();
                     busyBar.Running = false;
                     bRefresh.Enabled = true;
                     if (tenant == null || tenant.Key != key) return;
@@ -1110,6 +1134,7 @@ namespace NotifyVice
                     ComposeChanged();
                     Status(Txt.Plural(devs.Count, "Windows device", "Windows devices") + " and " + Txt.Plural(hist.Count, "sent message", "sent messages") + " in " + api.Label + "." + (startNote.Length > 0 ? " " + startNote : ""));
                     startNote = "";
+                    AutoCleanup(hist);
                     FirstRead();
                 });
             });
@@ -1205,16 +1230,28 @@ namespace NotifyVice
             foreach (Sent s in hist)
             {
                 Sent o;
-                if (old.TryGetValue(s.ScriptId, out o) && o.ReceiptsRead)
+                if (old.TryGetValue(s.ScriptId, out o) && o.ReceiptsRead && !ReferenceEquals(o, s))
                 {
+                    s.Receipts.Clear();
                     s.Receipts.AddRange(o.Receipts);
                     s.ReceiptsRead = true;
                     if (o.Message != null && s.Message != null && o.Message.Body.Length > 0) s.Message = o.Message;
                 }
-                SentStore.Record rec = SentStore.Load(tenant.Key, s.ScriptId);
+                SentStore.Record rec = demo ? null : SentStore.Load(tenant.Key, s.ScriptId);
                 if (rec != null && rec.Message != null) s.Message = rec.Message;
             }
-            sent = hist;
+            // Messages the clean-up deleted from Intune stay in the list, from the copy on this PC.
+            List<string> inIntune = new List<string>();
+            foreach (Sent s in hist) inIntune.Add(s.ScriptId);
+            List<Sent> shown = new List<Sent>(hist);
+            if (demo)
+            {
+                // The made-up tenant keeps nothing on this PC, so its deleted messages are kept in memory.
+                foreach (Sent a in demoArchive) if (!inIntune.Contains(a.ScriptId)) shown.Add(a);
+            }
+            else shown.AddRange(SentStore.LoadDeleted(tenant.Key, inIntune));
+            shown.Sort(delegate (Sent a, Sent b) { return Nullable.Compare(b.CreatedUtc, a.CreatedUtc); });
+            sent = shown;
             messages.SetRows(new List<Sent>(sent));
             tabs.SetText(TabSent, "Sent (" + sent.Count + ")");
             foreach (Sent s in sent) if (s.ScriptId == want) { messages.Select(s); break; }
@@ -1225,10 +1262,13 @@ namespace NotifyVice
         {
             Sent s = messages.Current;
             bool on = s != null && !busy;
-            foreach (FlatButton b in new FlatButton[] { bResults, bReuse, bWithdraw, bDelete }) b.Enabled = on;
+            bool kept = s != null && s.Deleted;
+            foreach (FlatButton b in new FlatButton[] { bResults, bReuse, bWithdraw, bDelete }) b.Enabled = on && !(kept && b != bReuse && b != bDelete);
             bTicket.Enabled = s != null;
             bExport.Enabled = s != null || sent.Count > 0;
-            bResend.Enabled = on && s.ReceiptsRead && s.Count(ResultKind.Waiting) > 0;
+            bResend.Enabled = on && !kept && s.ReceiptsRead && s.Count(ResultKind.Waiting) > 0;
+            SentButtons(s);
+            RefreshCleanup();
             if (s == null)
             {
                 receiptTitle.Text = sent.Count == 0 ? "" : "Select a message.";
@@ -1256,26 +1296,28 @@ namespace NotifyVice
                 if (failed > 0) parts.Add(failed + " failed");
                 receiptTitle.Text = Txt.Short(s.Title, 60) + ":  " + string.Join(", ", parts.ToArray());
             }
-            bResend.Enabled = !busy && s.ReceiptsRead && (s.Count(ResultKind.Waiting) + s.Count(ResultKind.NoUser)) > 0;
+            bResend.Enabled = !busy && !s.Deleted && s.ReceiptsRead && (s.Count(ResultKind.Waiting) + s.Count(ResultKind.NoUser)) > 0;
         }
 
         void ReadResults(Sent s, bool say)
         {
             ITenantApi api = Api;
-            if (api == null || busy) return;
+            if (api == null || busy || s.Deleted) return;
             busy = true;
             busyBar.Running = true;
             if (say) Count("results_read");
             if (say) Status("Reading results of \"" + Txt.Short(s.Title, 60) + "\"…");
             string key = tenant.Key;
+            bool isDemo = demo;
             ThreadPool.QueueUserWorkItem(delegate
             {
                 Exception err = null;
-                try { Engine.ReadReceipts(api, key, s, closing); }
+                try { Engine.ReadReceipts(api, key, s, closing, isDemo); }
                 catch (Exception ex) { err = ex; }
                 Ui(delegate
                 {
                     busy = false;
+                    RunPendingCleanup();
                     busyBar.Running = false;
                     if (tenant == null || tenant.Key != key) return;
                     if (err != null)
@@ -1545,7 +1587,7 @@ namespace NotifyVice
             ITenantApi api = Api;
             if (api == null)
             {
-                if (tenant == null) ManageTenants();
+                if (tenant == null) AddTenant();
                 else SignIn();
                 return;
             }
@@ -1598,6 +1640,7 @@ namespace NotifyVice
                 Ui(delegate
                 {
                     busy = false;
+                    RunPendingCleanup();
                     busyBar.Running = false;
                     bSend.Enabled = true;
                     if (err != null)
@@ -1652,6 +1695,7 @@ namespace NotifyVice
                 Ui(delegate
                 {
                     busy = false;
+                    RunPendingCleanup();
                     busyBar.Running = false;
                     if (tenant == null || tenant.Key != key) return;
                     if (err != null) { Status("Sent messages could not be read: " + err.Message); return; }
@@ -1710,7 +1754,7 @@ namespace NotifyVice
         void Resend(Sent s, List<Device> list, string counter)
         {
             ITenantApi api = Api;
-            if (api == null || busy || list.Count == 0) return;
+            if (api == null || busy || list.Count == 0 || s.Deleted) return;
             if (s.Message != null && s.Message.ExpiresUtc < DateTime.UtcNow)
             {
                 Status("This message has expired, so devices would not show it. Reuse it as a new message instead.");
@@ -1729,6 +1773,7 @@ namespace NotifyVice
                 Ui(delegate
                 {
                     busy = false;
+                    RunPendingCleanup();
                     busyBar.Running = false;
                     if (err != null) Status("Not sent: " + err.Message);
                     else Status("Sent again to " + Txt.Plural(list.Count - failed.Count, "device", "devices") + (failed.Count > 0 ? ", " + failed.Count + " failed" : "") + ".");
@@ -1740,7 +1785,7 @@ namespace NotifyVice
         void Withdraw(Sent s)
         {
             ITenantApi api = Api;
-            if (api == null || busy) return;
+            if (api == null || busy || s.Deleted) return;
             if (MessageBox.Show(this, "Withdraw \"" + Txt.Short(s.Title, 80) + "\"?\n\nDevices that have not shown it yet do not show it. Where the notification is still in the notification center, it is removed the next time the device runs it. The remediation stays in Intune, so the results are kept.", "NotifyVice", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             Count("withdraw");
             Background("Withdrawing…", delegate { Engine.Withdraw(api, s); }, delegate
@@ -1752,18 +1797,24 @@ namespace NotifyVice
 
         void DeleteSent(Sent s)
         {
+            if (s.Deleted) { RemoveFromList(s); return; }
             ITenantApi api = Api;
             if (api == null || busy) return;
-            if (MessageBox.Show(this, "Delete \"" + Txt.Short(s.Title, 80) + "\" from Intune?\n\nThe remediation and its results are deleted. Devices that have not run it yet do not show the message. This cannot be undone.", "NotifyVice", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            bool isDemo = demo;
+            string text = isDemo
+                ? "Delete \"" + Txt.Short(s.Title, 80) + "\" from the made-up tenant?\n\nNothing else is changed."
+                : "Delete \"" + Txt.Short(s.Title, 80) + "\" from Intune?\n\nNotifyVice reads the results a last time and keeps them on this PC. The message stays in the Sent list, greyed. Devices that have not run it yet do not show the message. A deletion in Intune cannot be undone.";
+            if (MessageBox.Show(this, text, "NotifyVice", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
             Count("delete");
             string key = tenant.Key;
-            Background("Deleting…", delegate { Engine.Delete(api, key, s); }, delegate
+            bool marked = true;
+            Background("Deleting…", delegate { marked = Engine.Delete(api, key, s, isDemo); }, delegate
             {
-                sent.Remove(s);
-                messages.SetRows(new List<Sent>(sent));
-                tabs.SetText(TabSent, "Sent (" + sent.Count + ")");
-                MessageSelected(false);
-                Status("Deleted from Intune.");
+                List<Sent> still = new List<Sent>();
+                foreach (Sent x in sent) if (!x.Deleted && x != s) still.Add(x);
+                if (isDemo) BindSent(still, null);
+                else BindSent(still, marked ? s.ScriptId : null);
+                Status(isDemo ? "Deleted." : marked ? "Deleted from Intune. The results are kept on this PC." : "Deleted from Intune, but the results could not be marked as deleted on this PC.");
             });
         }
 
@@ -1780,6 +1831,7 @@ namespace NotifyVice
                 Ui(delegate
                 {
                     busy = false;
+                    RunPendingCleanup();
                     busyBar.Running = false;
                     if (err != null) Status("That did not work: " + err.Message);
                     else done();
