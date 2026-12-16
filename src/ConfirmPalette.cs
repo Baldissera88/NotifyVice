@@ -3,15 +3,15 @@ namespace NotifyVice
     using System.Drawing;
 
     // The colours of the confirm window. Keep in step with Get-Palette in DeviceScript.
-    public sealed class Palette
+    public sealed class ConfirmPalette
     {
         public Color Bg, Card, Border, Text, Text2, Text3, Severity, OnSeverity;
 
-        public static Palette For(string style, bool systemDark, Severity sev)
+        public static ConfirmPalette For(string style, bool systemDark, Severity sev)
         {
             string s = (style ?? "system").ToLowerInvariant();
             if (s != "light" && s != "dark" && s != "vice") s = systemDark ? "dark" : "light";
-            Palette p = new Palette();
+            ConfirmPalette p = new ConfirmPalette();
             int[] c;
             if (s == "dark") c = new int[] { 0x191B20, 0x24272D, 0x363A42, 0xF5F7FA, 0xD3D7DE, 0xA2A8B2, 0x60CDFF, 0xFCE100, 0xFF99A4 };
             else if (s == "vice") c = new int[] { 0x120D26, 0x1C1535, 0x352A60, 0xFFF5FD, 0xE6D5F7, 0xB39CD6, 0x00EEFE, 0xFFB36B, 0xFF4FB4 };

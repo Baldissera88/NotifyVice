@@ -143,10 +143,10 @@ namespace NotifyVice.Tests
             T.Check(DeviceScript.For(tm).Contains("if (-not $message.test)"), "test messages skip the shown-once check");
             w.Style = "vice";
             T.Equal("vice", Message.FromJson(w.ToJson()).Style, "window style round trip");
-            Palette p = Palette.For("vice", false, Severity.Urgent);
+            ConfirmPalette p = ConfirmPalette.For("vice", false, Severity.Urgent);
             T.Equal(Theme.Hex(0xFF4FB4).ToArgb(), p.Severity.ToArgb(), "vice urgent colour");
-            T.Equal(Theme.Hex(0x191B20).ToArgb(), Palette.For("system", true, Severity.Information).Bg.ToArgb(), "system style follows dark mode");
-            T.Equal(Theme.Hex(0x111418).ToArgb(), Palette.For("dark", false, Severity.Warning).OnSeverity.ToArgb(), "dark text on a light button");
+            T.Equal(Theme.Hex(0x191B20).ToArgb(), ConfirmPalette.For("system", true, Severity.Information).Bg.ToArgb(), "system style follows dark mode");
+            T.Equal(Theme.Hex(0x111418).ToArgb(), ConfirmPalette.For("dark", false, Severity.Warning).OnSeverity.ToArgb(), "dark text on a light button");
             string wd = DeviceScript.Withdrawn("abc123");
             T.Check(wd.Contains("NotifyVice abc123: Withdrawn") && wd.Contains("History.Remove('abc123', 'NotifyVice', 'NotifyVice')"), "withdrawn script");
             T.Check(Encoding.UTF8.GetString(Convert.FromBase64String(DeviceScript.Base64(script))) == script, "base64 of the script");

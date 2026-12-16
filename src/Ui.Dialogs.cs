@@ -9,26 +9,41 @@ namespace NotifyVice
     using System.Threading;
     using System.Windows.Forms;
 
-    // Signs in to Microsoft Graph with a device code. The tokens stay in memory until NotifyVice closes.
+    // Signs in to Microsoft Graph, by default through the browser, or with a code. The tokens stay in memory until NotifyVice closes.
     public sealed class SignInDialog : PageForm
     {
+        const int BrowserTimeoutSeconds = 180;
+
         public GraphTenant Api;
-        readonly GraphSession session;
+        // How the sign-in ended: "browser", "code" (chosen), or "fallback" (the browser could not be used, so the code was). Null until it ends.
+        public string MethodUsed;
         readonly Tenant tenant;
-        readonly ManualResetEvent cancel = new ManualResetEvent(false);
+        // Browser or DeviceCode when the policy fixes the method, or null.
+        readonly string forced;
         readonly SettingRow codeRow;
         readonly SettingRow statusRow;
         readonly FlatButton bOpen;
+        readonly FlatButton bSwitch;
+        readonly ButtonStrip strip;
+        ManualResetEvent run;
+        int gen;
+        bool browserMode;
+        bool fellBack;
+        string browserUrl;
         DeviceCode code;
+        string note;
 
         public SignInDialog(Theme t, Tenant tn) : base("Sign in to " + tn.Label, t)
         {
             tenant = tn;
-            session = new GraphSession(tn.Id, tn.ClientId);
-            Size = new Size(Dpi.S(700), Dpi.S(600));
-            bOpen = SmallButton("Copy code and open the sign-in page", delegate { OpenPage(); });
+            forced = SignInMethods.Normalize(NotifyPolicy.Text(NotifyPolicy.Live, NotifyPolicy.SignInMethod));
+            Size = new Size(Dpi.S(700), Dpi.S(640));
+            bOpen = SmallButton("Open the browser again", delegate { OpenAgain(); });
+            bSwitch = SmallButton("Sign in with a code instead", delegate { SwitchMethod(); });
             bOpen.Enabled = false;
-            codeRow = new SettingRow(Glyphs.Shield, "Getting a sign-in code…", "", new ButtonStrip(bOpen));
+            strip = new ButtonStrip(bOpen, bSwitch);
+            codeRow = new SettingRow(Glyphs.Shield, "Starting the sign-in…", "", strip);
+            codeRow.WrapAccessory = true;
             statusRow = new SettingRow(Glyphs2.Clock, "Status", "Waiting for the sign-in service.", null);
             Add(new SectionTitle("Sign in"));
             Add(codeRow);
@@ -37,45 +52,158 @@ namespace NotifyVice
             Add(new SettingRow(Glyphs3.Lock, "Permissions",
                 "NotifyVice signs in with the Microsoft Graph Command Line Tools app, or the client ID set for the tenant, and asks for these delegated permissions: " + string.Join(", ", GraphSession.Permissions) +
                 ". The account also needs an Intune role that can create and assign remediations and run them on devices, such as Intune Administrator or a custom role with Device configurations and Remote tasks: Run remediation.", null));
+            Add(new SettingRow(Glyphs.Info, "Browser or code",
+                "With the browser, NotifyVice opens the Microsoft sign-in page and your browser comes back to this PC on http://localhost. On a PC joined to Entra ID it often signs you in by itself. " +
+                "With a code, you type a code on a web page instead. Your own app registration needs the redirect address http://localhost under Mobile and desktop applications for the browser.", null));
             Add(new SettingRow(Glyphs.Info, "Nothing is saved", "The sign-in is kept in memory until NotifyVice closes. Sign in again next time.", null));
-            FormClosed += delegate { cancel.Set(); };
-            Shown += delegate { Start(); };
+            FormClosed += delegate { if (run != null) run.Set(); };
+            Shown += delegate
+            {
+                string method = SignInMethods.Resolve(forced, Prefs.Get("SignInMethod", null));
+                StartRun(method == SignInMethods.Browser, null);
+            };
         }
 
-        void Start()
+        void ShowButtons(bool open, bool swap, string swapText)
+        {
+            bOpen.Visible = open;
+            // The DeviceCode policy takes away the switch to the browser. With the Browser policy the code stays one click away.
+            bSwitch.Visible = swap && (forced == null || (forced == SignInMethods.Browser && browserMode));
+            bSwitch.Text = swapText;
+            bSwitch.AutoWidth();
+            bSwitch.Width += Dpi.S(8);
+            strip.Fit();
+            Relayout();
+        }
+
+        void SwitchMethod()
+        {
+            fellBack = false;
+            StartRun(!browserMode, null);
+        }
+
+        // Starts the sign-in again, in the browser or with a code. An earlier one that is still waiting is stopped.
+        void StartRun(bool browser, string why)
+        {
+            if (run != null) run.Set();
+            ManualResetEvent mine = new ManualResetEvent(false);
+            run = mine;
+            int g = ++gen;
+            browserMode = browser;
+            code = null;
+            browserUrl = null;
+            note = why;
+            bOpen.Enabled = false;
+            if (browser)
+            {
+                codeRow.Title = "Sign in with your browser";
+                codeRow.Desc = "NotifyVice opens your browser. Sign in there. On a PC joined to Entra ID it often signs you in by itself.";
+                bOpen.Text = "Open the browser again";
+                ShowButtons(true, true, "Sign in with a code instead");
+                Say("Starting…");
+                StartBrowser(g, mine);
+            }
+            else
+            {
+                codeRow.Title = "Getting a sign-in code…";
+                codeRow.Desc = why ?? "";
+                bOpen.Text = "Copy code and open the sign-in page";
+                ShowButtons(true, forced == null, "Use the browser instead");
+                Say("Waiting for the sign-in service.");
+                StartCode(g, mine);
+            }
+        }
+
+        void StartBrowser(int g, ManualResetEvent mine)
         {
             Thread th = new Thread(delegate ()
             {
+                GraphSession session = new GraphSession(tenant.Id, tenant.ClientId);
+                BrowserSession s = null;
                 try
                 {
-                    DeviceCode d = session.Start();
-                    Ui(delegate
+                    s = session.StartBrowser(null, false);
+                    try { MainForm.OpenUrlOrThrow(s.Url); }
+                    catch (Exception ex)
                     {
-                        code = d;
-                        codeRow.Title = "Code: " + d.UserCode;
-                        codeRow.Desc = "Open " + d.VerificationUri + ", enter the code and sign in with an Intune administrator of " + tenant.Label + ". The code works for " + (d.ExpiresIn / 60) + " minutes.";
+                        s.Dispose();
+                        throw new SignInFallbackException("NotifyVice could not start the browser (" + ex.Message + ").");
+                    }
+                    string url = s.Url;
+                    Ui(g, delegate
+                    {
+                        browserUrl = url;
                         bOpen.Enabled = true;
-                        Say("Waiting for you to sign in…");
+                        Say("Waiting for you to sign in in the browser… It stops after " + (BrowserTimeoutSeconds / 60) + " minutes.");
                     });
-                    session.Wait(d, cancel);
-                    Ui(delegate { Say("Signed in as " + session.Account + ". Reading the tenant…"); });
-                    GraphTenant api = new GraphTenant(session, tenant.Label);
-                    api.ReadOrganization();
-                    Ui(delegate
-                    {
-                        Api = api;
-                        DialogResult = DialogResult.OK;
-                        Close();
-                    });
+                    session.WaitBrowser(s, mine, BrowserTimeoutSeconds);
+                    Finish(g, session, "browser");
                 }
                 catch (OperationCanceledException) { }
+                catch (SignInFallbackException ex)
+                {
+                    if (s != null) s.Dispose();
+                    string m = ex.Message;
+                    Ui(g, delegate
+                    {
+                        fellBack = true;
+                        StartRun(false, m + " Signing in with a code instead.");
+                    });
+                }
                 catch (Exception ex)
                 {
-                    Ui(delegate { Say(ex.Message); });
+                    if (s != null) s.Dispose();
+                    string m = ex.Message;
+                    Ui(g, delegate { Say(m); });
                 }
             });
             th.IsBackground = true;
             th.Start();
+        }
+
+        void StartCode(int g, ManualResetEvent mine)
+        {
+            Thread th = new Thread(delegate ()
+            {
+                GraphSession session = new GraphSession(tenant.Id, tenant.ClientId);
+                try
+                {
+                    DeviceCode d = session.Start();
+                    Ui(g, delegate
+                    {
+                        code = d;
+                        codeRow.Title = "Code: " + d.UserCode;
+                        codeRow.Desc = (note != null ? note + " " : "") + "Open " + d.VerificationUri + ", enter the code and sign in with an Intune administrator of " + tenant.Label + ". The code works for " + (d.ExpiresIn / 60) + " minutes.";
+                        bOpen.Enabled = true;
+                        Say("Waiting for you to sign in…");
+                    });
+                    session.Wait(d, mine);
+                    Finish(g, session, fellBack ? "fallback" : "code");
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex)
+                {
+                    string m = ex.Message;
+                    Ui(g, delegate { Say(m); });
+                }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        // Reads the tenant with the new session, then closes with OK.
+        void Finish(int g, GraphSession session, string method)
+        {
+            Ui(g, delegate { Say("Signed in as " + session.Account + ". Reading the tenant…"); });
+            GraphTenant api = new GraphTenant(session, tenant.Label);
+            api.ReadOrganization();
+            Ui(g, delegate
+            {
+                Api = api;
+                MethodUsed = method;
+                DialogResult = DialogResult.OK;
+                Close();
+            });
         }
 
         void Say(string text)
@@ -84,22 +212,27 @@ namespace NotifyVice
             Relayout();
         }
 
-        void Ui(MethodInvoker a)
+        void Ui(int g, MethodInvoker a)
         {
             try
             {
-                if (IsDisposed || cancel.WaitOne(0)) return;
+                if (IsDisposed || g != gen || (run != null && run.WaitOne(0))) return;
                 BeginInvoke((MethodInvoker)delegate
                 {
-                    try { a(); }
+                    try { if (g == gen) a(); }
                     catch (Exception ex) { Safe.Report(ex); }
                 });
             }
             catch (Exception) { }
         }
 
-        void OpenPage()
+        void OpenAgain()
         {
+            if (browserMode)
+            {
+                if (browserUrl != null) MainForm.OpenUrl(browserUrl);
+                return;
+            }
             if (code == null) return;
             try { Clipboard.SetText(code.UserCode); } catch (Exception) { }
             string url = code.VerificationUri.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ? code.VerificationUri : "https://microsoft.com/devicelogin";
@@ -188,10 +321,13 @@ namespace NotifyVice
         public Tenant Result;
         readonly TextBox name = Box(), id = Box(), sender = Box(), client = Box();
         readonly FlatButton bSave = new FlatButton("Save", null);
+        // The client ID of the tenant is kept as it is when the policy sets one.
+        readonly string keptClient;
 
         public TenantDialog(Theme t, Tenant existing) : base(existing == null ? "Add tenant" : "Change " + existing.Label, t)
         {
             Size = new Size(Dpi.S(700), Dpi.S(560));
+            keptClient = existing == null ? "" : existing.ClientId;
             if (existing != null)
             {
                 name.Text = existing.Name;
@@ -204,11 +340,16 @@ namespace NotifyVice
             Add(Row(Glyphs3.Org, "Tenant ID or domain", "The directory (tenant) ID, or a domain of the tenant such as contoso.onmicrosoft.com.", id));
             Add(Row(Glyphs3.Bell, "Sender", "Shown on every message, such as Contoso IT. Can be changed per message.", sender));
             Add(new SectionTitle("Sign-in app"));
-            Add(Row(Glyphs3.Lock, "Client ID", "Leave empty to sign in with Microsoft Graph Command Line Tools. Set your own app registration (public client, with the delegated permissions) when that app is blocked in the tenant.", client));
+            Add(Row(Glyphs3.Lock, "Client ID", NotifyPolicy.ClientId(NotifyPolicy.Live) != null ? "Set by your organization." : "Leave empty to sign in with Microsoft Graph Command Line Tools. Set your own app registration (public client, with the delegated permissions) when that app is blocked in the tenant.", client));
             name.HandleCreated += delegate { MainForm.Cue(name, "Contoso"); };
             id.HandleCreated += delegate { MainForm.Cue(id, "contoso.onmicrosoft.com"); };
             sender.HandleCreated += delegate { MainForm.Cue(sender, "Contoso IT"); };
             client.HandleCreated += delegate { MainForm.Cue(client, GraphSession.DefaultClientId); };
+            if (NotifyPolicy.ClientId(NotifyPolicy.Live) != null)
+            {
+                client.Text = NotifyPolicy.ClientId(NotifyPolicy.Live);
+                client.Enabled = false;
+            }
 
             bClose.Text = "Cancel";
             bClose.Primary = false;
@@ -254,7 +395,7 @@ namespace NotifyVice
             }
             Guid g;
             string cid = client.Text.Trim();
-            if (cid.Length > 0 && !Guid.TryParse(cid, out g))
+            if (client.Enabled && cid.Length > 0 && !Guid.TryParse(cid, out g))
             {
                 MessageBox.Show(this, "The client ID must be a GUID, or empty.", "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 client.Focus();
@@ -264,7 +405,7 @@ namespace NotifyVice
             Result.Name = name.Text.Trim();
             Result.Id = tid;
             Result.Sender = sender.Text.Trim();
-            Result.ClientId = cid;
+            Result.ClientId = client.Enabled ? cid : keptClient;
             DialogResult = DialogResult.OK;
             Close();
         }
@@ -461,160 +602,6 @@ namespace NotifyVice
         public static string SeverityGlyph(Severity s)
         {
             return s == Severity.Information ? Glyphs.Info : Glyphs3.Warning;
-        }
-    }
-
-    public sealed class AboutDialog : PageForm
-    {
-        public AboutDialog(Theme t) : base("About NotifyVice", t)
-        {
-            AboutHero hero = new AboutHero();
-            hero.Version = "Version " + Cli.Version;
-            hero.Detail = "Built " + Program.BuildDate;
-            hero.Developer = Program.Developer;
-            hero.Blurb = "Sends messages to Windows devices in Intune: to all devices, to groups or to single devices, in one or more tenants. Shows which devices showed the message and which users confirmed it. A companion to LogVice, PolicyVice and TrackVice.";
-            hero.License = "Free to use under the Vice Tools License.";
-            Add(hero);
-            Add(new SectionTitle("How it works"));
-            Add(new SettingRow(Glyphs.Shield, "A remediation per message",
-                "Each message is a remediation in Intune that runs as the signed-in user. Its detection script shows the message once per user and writes one line with the result, which NotifyVice reads back. " +
-                "Send now runs it on each device like Run remediation. Send at next check-in assigns it to run once.", null));
-            Add(new SettingRow(Glyphs3.Lock, "Permissions", "Delegated Microsoft Graph permissions: " + string.Join(", ", GraphSession.Permissions) + ". An Intune role that can create and assign remediations and run them on devices.", null));
-            Add(new SettingRow(Glyphs3.Warning, "Licenses", "Remediations need Windows Enterprise or Education E3 or E5, Microsoft 365 F3, or Windows 365 Enterprise on the devices. Messages reach only Windows devices that Intune manages.", null));
-            Add(new SectionTitle("Command line"));
-            KeyTable cli = new KeyTable(true, Cli.Help);
-            Add(cli);
-            Add(new SectionTitle("Keyboard shortcuts"));
-            Add(new KeyTable(false,
-                new string[] { "Ctrl+Enter", "Send the message" },
-                new string[] { "Ctrl+Shift+Enter", "Test the message on this PC" },
-                new string[] { "F5", "Read devices and sent messages again" },
-                new string[] { "Ctrl+F", "Search devices" },
-                new string[] { "Ctrl+T", "Switch tenant" },
-                new string[] { "Ctrl+,", "Settings" },
-                new string[] { "F1", "This page" },
-                new string[] { "Esc", "Clear the search, or close this page" }));
-
-            FlatButton bCopy = new FlatButton("Copy details", Glyphs.Copy);
-            bCopy.Dock = DockStyle.Left;
-            bCopy.ApplyTheme(t);
-            bCopy.Click += Safe.Wrap(delegate
-            {
-                StringBuilder b = new StringBuilder();
-                b.Append("NotifyVice ").Append(Cli.Version).Append(" (built ").Append(Program.BuildDate).Append(") by ").Append(Program.Developer).Append("\r\n");
-                b.Append("Windows: ").Append(Program.OsVersion()).Append("\r\n");
-                b.Append(".NET: ").Append(Environment.Version).Append(Environment.Is64BitProcess ? ", 64-bit" : ", 32-bit").Append("\r\n");
-                b.Append("User: ").Append(Cli.UserName).Append("\r\n");
-                b.Append("Program: ").Append(Program.Location).Append("\r\n\r\n").Append(cli.AsText());
-                bCopy.Text = Menus.Copy(b.ToString()) ? "Copied" : "Clipboard busy";
-            });
-            footer.Controls.Add(bCopy);
-        }
-    }
-
-    public sealed class SettingsDialog : PageForm
-    {
-        public event EventHandler ThemeChanged;
-        readonly SettingRow logViceRow;
-
-        public SettingsDialog(Theme t) : base("NotifyVice settings", t)
-        {
-            string[] themes = { "System", "Light", "Dark", "Vice" };
-            Segmented segTheme = new Segmented(themes);
-            int ti = Array.IndexOf(themes, Prefs.Get("Theme", "System"));
-            segTheme.Selected = ti < 0 ? 0 : ti;
-            segTheme.Changed += Safe.Wrap(delegate
-            {
-                Prefs.Set("Theme", themes[segTheme.Selected]);
-                Retheme(Theme.Named(themes[segTheme.Selected]));
-                if (ThemeChanged != null) ThemeChanged(this, EventArgs.Empty);
-            });
-            Add(new SectionTitle("Appearance"));
-            Add(new SettingRow(Glyphs2.Palette, "Theme", "Light, Dark or Vice, or follow the Windows app mode. The same themes as LogVice and PolicyVice.", segTheme));
-
-            Segmented hours = new Segmented("4 h", "1 day", "3 days", "1 week");
-            int[] hourValues = { 4, 24, 72, 168 };
-            int hi = Array.IndexOf(hourValues, Prefs.GetInt("ExpiryHours", 24));
-            hours.Selected = hi < 0 ? 1 : hi;
-            hours.Changed += Safe.Wrap(delegate { Prefs.Set("ExpiryHours", Cli.Num(hourValues[hours.Selected])); });
-            Toggle assign = new Toggle();
-            assign.On = Prefs.GetBool("AlsoAssign", true);
-            assign.Changed += Safe.Wrap(delegate { Prefs.SetBool("AlsoAssign", assign.On); });
-            Add(new SectionTitle("New messages"));
-            Add(new SettingRow(Glyphs2.Clock, "Show for", "How long a new message is shown by default. Devices that get it later do not show it.", hours));
-            Add(new SettingRow(Glyphs3.Globe, "Also reach devices that are off", "When a message to groups or all devices is sent now, also assign it to run once, so devices that are off show it when they check in.", assign));
-
-            FlatButton bBrowse = SmallButton("Browse", delegate { Browse(); });
-            FlatButton bClear = SmallButton("Clear", delegate
-            {
-                Prefs.Set("LogVicePath", null);
-                UpdateLogVice();
-            });
-            logViceRow = new SettingRow(Glyphs2.Folder, "LogVice", "", new ButtonStrip(bBrowse, bClear));
-            Add(new SectionTitle("LogVice"));
-            Add(logViceRow);
-            UpdateLogVice();
-
-            FlatButton bBrandFolder = SmallButton("Browse", delegate
-            {
-                using (FolderBrowserDialog d = new FolderBrowserDialog())
-                {
-                    d.Description = "Choose the folder with the team's brands, such as a synced Teams or OneDrive folder.";
-                    d.SelectedPath = Brand.Root;
-                    if (d.ShowDialog(this) != DialogResult.OK) return;
-                    Prefs.Set("BrandFolder", d.SelectedPath);
-                }
-                UpdateBrandFolder();
-            });
-            FlatButton bBrandReset = SmallButton("Reset", delegate
-            {
-                Prefs.Set("BrandFolder", null);
-                UpdateBrandFolder();
-            });
-            brandRow = new SettingRow(Glyphs2.Folder, "Brand folder", "", new ButtonStrip(bBrandFolder, bBrandReset));
-            brandRow.MonoDesc = true;
-            Add(new SectionTitle("Branding"));
-            Add(brandRow);
-            UpdateBrandFolder();
-
-            Add(new SectionTitle("Data"));
-            SettingRow store = new SettingRow(Glyphs2.Settings, "Where settings and tenants are stored", Prefs.Location, null);
-            store.MonoDesc = true;
-            Add(store);
-            FlatButton bFolder = SmallButton("Open folder", delegate { MainForm.OpenPath(ActivityLog.Folder); });
-            SettingRow log = new SettingRow(Glyphs3.History, "Activity log", ActivityLog.FilePath + "\nEverything NotifyVice creates, sends and deletes, with who did it, in the CMTrace format. A copy of each sent message and its devices is kept in the Sent folder next to it.", new ButtonStrip(bFolder));
-            log.MonoDesc = true;
-            Add(log);
-        }
-
-        readonly SettingRow brandRow;
-
-        void UpdateBrandFolder()
-        {
-            brandRow.Desc = Brand.Root + "\nWhere brands are kept. Choose a synced Teams or OneDrive folder to share the brands with the team.";
-            if (IsHandleCreated) Relayout();
-        }
-
-        void UpdateLogVice()
-        {
-            string custom = Prefs.Get("LogVicePath", null);
-            string found = LogViceLink.Find();
-            if (!string.IsNullOrEmpty(custom)) logViceRow.Desc = "Chosen: " + custom + (found == custom ? "" : " (not found)");
-            else if (found != null) logViceRow.Desc = "Found: " + found;
-            else logViceRow.Desc = "Not found. NotifyVice looks for the LogVice MSI install, App Paths and LogVice.exe next to NotifyVice.exe. Browse to choose it.";
-            if (IsHandleCreated) Relayout();
-        }
-
-        void Browse()
-        {
-            using (OpenFileDialog d = new OpenFileDialog())
-            {
-                d.Filter = "LogVice|LogVice.exe|Programs|*.exe";
-                d.Title = "Locate LogVice";
-                if (d.ShowDialog(this) != DialogResult.OK) return;
-                Prefs.Set("LogVicePath", d.FileName);
-            }
-            UpdateLogVice();
         }
     }
 }

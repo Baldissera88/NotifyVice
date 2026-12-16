@@ -8,8 +8,8 @@ namespace NotifyVice
 
     public static class Program
     {
-        public const string Developer = "Daniel L. Baldissera";
-        public const string BuildDate = "13 November 2026";
+        public const string Developer = AppInfo.Developer;
+        public const string BuildDate = AppInfo.BuildDate;
 
         [DllImport("kernel32.dll")]
         static extern bool AttachConsole(int pid);
@@ -19,15 +19,7 @@ namespace NotifyVice
 
         public static string Location
         {
-            get
-            {
-                try
-                {
-                    string p = typeof(Program).Assembly.Location;
-                    return string.IsNullOrEmpty(p) ? Application.ExecutablePath : p;
-                }
-                catch (Exception) { return Application.ExecutablePath; }
-            }
+            get { return AppInfo.Location; }
         }
 
         public static bool IsAdmin
@@ -60,42 +52,49 @@ namespace NotifyVice
 
         public static string OsVersion()
         {
-            try
-            {
-                using (Microsoft.Win32.RegistryKey hklm = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64))
-                using (Microsoft.Win32.RegistryKey k = hklm.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion"))
-                {
-                    if (k != null)
-                    {
-                        string name = Convert.ToString(k.GetValue("ProductName"));
-                        string disp = Convert.ToString(k.GetValue("DisplayVersion"));
-                        string build = Convert.ToString(k.GetValue("CurrentBuild"));
-                        int b;
-                        if (int.TryParse(build, out b) && b >= 22000) name = name.Replace("Windows 10", "Windows 11");
-                        return (name + " " + disp).Trim() + " (" + build + ")";
-                    }
-                }
-            }
-            catch (Exception) { }
-            return Environment.OSVersion.VersionString;
+            return AppInfo.OsVersion();
+        }
+
+        // What the window was started with. Set before the window is made.
+        public static StartOptions Start = new StartOptions();
+
+        // The exit code of a window run. A --shot run that cannot save its picture sets 1.
+        public static int ExitCode;
+
+        static void Crashed(Exception ex)
+        {
+            if (ex == null) return;
+            try { ProblemLog.Add(DateTime.Now, ex.Message); } catch (Exception) { }
+            try { Telemetry.Crash(ex); } catch (Exception) { }
         }
 
         [STAThread]
         public static int Main(string[] args)
         {
-            bool demo = false;
-            foreach (string a in args ?? new string[0]) if (Cli.IsDemo(a)) demo = true;
-            bool cli = false;
-            foreach (string a in args ?? new string[0]) if ((a.StartsWith("/") || a.StartsWith("-")) && !Cli.IsDemo(a)) cli = true;
-            if (cli)
+            if (args == null) args = new string[0];
+            if (StartOptions.IsApplyUpdate(args)) return UpdatesUi.Apply(args);
+            if (!StartOptions.IsGui(args))
             {
                 try { AttachConsole(-1); } catch (Exception) { }
                 Console.WriteLine();
                 return Cli.Run(args);
             }
+            Start = StartOptions.Parse(args);
+            ShellHostStart.Cli = Start.Layout;
+            ShellHostStart.Fold = Start.Fold;
+            ShellHostStart.Shot = Start.Shot != null;
+            if (Start.Shot != null)
+            {
+                // A picture changes nothing: no settings are written, nothing is checked or counted.
+                Prefs.ReadOnly = true;
+                UpdatesUi.Screenshot = true;
+                Telemetry.Screenshot = true;
+            }
             AppDomain.CurrentDomain.UnhandledException += delegate (object sender, UnhandledExceptionEventArgs e)
             {
                 Exception ex = e.ExceptionObject as Exception;
+                Crashed(ex);
+                try { Console.Error.WriteLine(ex != null ? ex.ToString() : "Unknown error"); } catch (Exception) { }
                 MessageBox.Show(ex != null ? ex.ToString() : "Unknown error", "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
             };
             try { SetProcessDPIAware(); } catch (Exception) { }
@@ -115,13 +114,17 @@ namespace NotifyVice
             Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
             {
                 if (Safe.Reporter != null) Safe.Report(e.Exception);
-                else MessageBox.Show(e.Exception.Message, "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else
+                {
+                    Crashed(e.Exception);
+                    MessageBox.Show(e.Exception.Message, "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             };
-            using (MainForm f = new MainForm(demo))
+            using (MainForm f = new MainForm(Start.Demo))
             {
                 Application.Run(f);
             }
-            return 0;
+            return ExitCode;
         }
     }
 }

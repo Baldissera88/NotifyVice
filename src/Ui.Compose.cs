@@ -326,7 +326,7 @@ namespace NotifyVice
             else
             {
                 // The window the script shows, in the colours of the chosen style, as in DeviceScript.
-                Palette p = Palette.For(m.Style, T.IsDark, m.Severity);
+                ConfirmPalette p = ConfirmPalette.For(m.Style, T.IsDark, m.Severity);
                 int ww = cw, inner = ww - Dpi.S(24) * 2;
                 int bodyH = Math.Max(Fonts.Ui.Height * 4, Math.Min(Fonts.Ui.Height * 8, Draw.WrapHeight(body, Fonts.Ui, inner - Dpi.S(24))));
                 int top = banner != null ? ww * 150 / 560 : 0;

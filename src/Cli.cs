@@ -9,11 +9,7 @@ namespace NotifyVice
     {
         public static string Version
         {
-            get
-            {
-                object[] a = typeof(Cli).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false);
-                return a.Length > 0 ? ((System.Reflection.AssemblyInformationalVersionAttribute)a[0]).InformationalVersion : typeof(Cli).Assembly.GetName().Version.ToString();
-            }
+            get { return AppInfo.Version; }
         }
 
         public static string UserName
@@ -39,6 +35,12 @@ namespace NotifyVice
             new string[] { "  /brand <name>", "Use a brand from the brand folder: sender, icon and banner" },
             new string[] { "/permissions", "List the Microsoft Graph permissions NotifyVice asks for" },
             new string[] { "--demo", "Open the window with a sample tenant" },
+            new string[] { "--theme <name>", "Use this theme for this run only: Light, Dark, Vice, Terminal, Amber or Synthwave. System follows Windows" },
+            new string[] { "--layout new|classic", "Use this layout for this run only. A policy that fixes the layout wins over it" },
+            new string[] { "--fold", "With the new layout: start with the sidebar folded" },
+            new string[] { "--shot <file.png>", "Save a picture of the window and exit. Nothing is saved in this run. Use it with --demo" },
+            new string[] { "  --size <WxH>", "Size of the window for --shot, such as 1280x840" },
+            new string[] { "  --page <name>", "The page for --shot: home, compose, devices, sent, activity, welcome, palette, settings, about, shortcuts, commandline or whatsnew" },
         };
 
         public static void Usage()

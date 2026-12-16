@@ -43,6 +43,104 @@ namespace NotifyVice
             Shapes.Stroke(g, r, Dpi.S(7), t.Divider, 1f);
         }
 
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hwnd, string app, string ids);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+
+        // The grey words in an empty text box (EM_SETCUEBANNER), shown also while it has the focus. A screen reader
+        // reads them as the box's name, unless it has one.
+        public static void Cue(TextBox box, string text)
+        {
+            if (box == null) return;
+            if (string.IsNullOrEmpty(box.AccessibleName) && !string.IsNullOrEmpty(text)) box.AccessibleName = text.TrimEnd('…', '.');
+            try { if (box.IsHandleCreated) SendMessage(box.Handle, 0x1501, (IntPtr)1, text ?? ""); }
+            catch (Exception) { }
+        }
+
+        // Native scroll bars follow the theme: the dark ones on dark themes (Windows 10 1809 and later). A grid's own
+        // scroll bar controls (the sideways one of a wide table) are told too.
+        public static void ScrollTheme(Control c, Theme t)
+        {
+            try
+            {
+                if (c == null || !c.IsHandleCreated) return;
+                SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_Explorer" : "Explorer", null);
+                if (!(c is DataGridView)) return;
+                foreach (Control k in c.Controls)
+                    if (k is ScrollBar && k.IsHandleCreated) SetWindowTheme(k.Handle, t.IsDark ? "DarkMode_Explorer" : "Explorer", null);
+            }
+            catch (Exception) { }
+        }
+
+        // A Windows control that draws its own scroll bars or drop-down: multi-line text boxes, lists, trees, grids,
+        // drop-downs and scrolling panels. Their scroll bars stay light on a dark theme unless they are told.
+        public static bool NativeScroller(Control c)
+        {
+            TextBoxBase tb = c as TextBoxBase;
+            if (tb != null) return tb.Multiline;
+            if (c is ListBox || c is TreeView || c is ListView || c is DataGridView || c is ComboBox) return true;
+            // A grid scrolls with scroll bar controls of its own, which take the theme only when they are told themselves.
+            if (c is ScrollBar) return true;
+            ScrollableControl sc = c as ScrollableControl;
+            return sc != null && !(c is Form) && sc.AutoScroll;
+        }
+
+        // Gives the title bar of a form and every native scroll bar and drop-down in it the theme, also those added later,
+        // and again when the theme changes (call Restyle then).
+        public static void Follow(Form f, Func<Theme> theme)
+        {
+            f.HandleCreated += delegate { TitleBar(f.Handle, theme()); };
+            FollowChildren(f, theme);
+        }
+
+        static void FollowChildren(Control parent, Func<Theme> theme)
+        {
+            parent.ControlAdded += delegate (object s, ControlEventArgs e) { FollowOne(e.Control, theme); };
+            foreach (Control c in parent.Controls) FollowOne(c, theme);
+        }
+
+        static void FollowOne(Control c, Func<Theme> theme)
+        {
+            if (c == null || c is ThemedScroll) return;
+            if (NativeScroller(c))
+            {
+                c.HandleCreated += delegate { NativeLook(c, theme()); };
+                if (c.IsHandleCreated) NativeLook(c, theme());
+            }
+            FollowChildren(c, theme);
+        }
+
+        static void NativeLook(Control c, Theme t)
+        {
+            // The drop-down of a ComboBox takes the dark look under another name.
+            if (c is ComboBox)
+            {
+                try { if (c.IsHandleCreated) SetWindowTheme(c.Handle, t.IsDark ? "DarkMode_CFD" : "CFD", null); }
+                catch (Exception) { }
+                return;
+            }
+            ScrollTheme(c, t);
+        }
+
+        // After a change of theme: the title bar and every native scroll bar and drop-down of the form.
+        public static void Restyle(Control root, Theme t)
+        {
+            Form f = root as Form;
+            if (f != null && f.IsHandleCreated) TitleBar(f.Handle, t);
+            Walk(root, t);
+        }
+
+        static void Walk(Control parent, Theme t)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                if (NativeScroller(c)) NativeLook(c, t);
+                Walk(c, t);
+            }
+        }
+
         public static void Glyph(Graphics g, string glyph, Rectangle r, Color c)
         {
             if (Fonts.Icons == null || string.IsNullOrEmpty(glyph)) return;
@@ -60,7 +158,7 @@ namespace NotifyVice
             g.TranslateTransform(r.X, r.Y);
             g.ScaleTransform(k, k);
             float w = 40f;
-            using (GraphicsPath tile = Shapes.Round(new RectangleF(20, 20, 984, 984), 150))
+            using (GraphicsPath tile = Shapes.Fixed(new RectangleF(20, 20, 984, 984), 150))
             using (SolidBrush navy = new SolidBrush(Theme.Hex(0x011133)))
                 g.FillPath(navy, tile);
             using (Pen cyan = new Pen(Theme.Hex(0x00EEFE), w))
@@ -319,7 +417,19 @@ namespace NotifyVice
         Theme theme = Theme.Light();
         public string Glyph, Title, Desc, Value;
         public bool MonoDesc;
+        // A change that cannot be undone: the row is red and carries a tag after the title.
+        public bool Danger;
+        public string RiskTag;
         public Control Accessory;
+        // A longer explanation behind a small More link under the description.
+        public string More;
+        // Marked: changed from its default. Highlight: the setting a search opened.
+        public bool Marked, Highlight;
+        // Puts a wide control under the text instead of beside it when the row is too narrow for both.
+        public bool WrapAccessory;
+        public event EventHandler MoreToggled;
+        bool expanded, linkHot;
+        Rectangle link;
 
         public SettingRow(string glyph, string title, string desc, Control right)
         {
@@ -331,13 +441,25 @@ namespace NotifyVice
             if (right != null) Controls.Add(right);
         }
 
+        public bool Expanded
+        {
+            get { return expanded; }
+            set { if (expanded == value) return; expanded = value; Invalidate(); if (MoreToggled != null) MoreToggled(this, EventArgs.Empty); }
+        }
+
         int TextX()
         {
             return Fonts.Icons != null && !string.IsNullOrEmpty(Glyph) ? Dpi.S(56) : Dpi.S(20);
         }
 
+        bool Under(int width)
+        {
+            return WrapAccessory && Accessory != null && Accessory.Width + Dpi.S(32) > (width - TextX()) / 2;
+        }
+
         int RightW(int width)
         {
+            if (Under(width)) return Dpi.S(16);
             if (Accessory != null) return Accessory.Width + Dpi.S(32);
             if (!string.IsNullOrEmpty(Value)) return Math.Min(Draw.Measure(Value, Fonts.Ui).Width + 2, width / 2) + Dpi.S(20);
             return Dpi.S(16);
@@ -348,11 +470,26 @@ namespace NotifyVice
             get { return MonoDesc ? Fonts.MonoSmall : Fonts.Small; }
         }
 
+        bool HasMore
+        {
+            get { return !string.IsNullOrEmpty(More); }
+        }
+
+        int MoreH(int tw)
+        {
+            if (!HasMore) return 0;
+            int h = Dpi.S(2) + Fonts.Small.Height;
+            if (expanded) h += Dpi.S(4) + Draw.WrapHeight(More, Fonts.Small, tw);
+            return h;
+        }
+
         public int Measure(int width)
         {
             int tw = Math.Max(Dpi.S(80), width - TextX() - RightW(width));
             int h = Dpi.S(14) + Fonts.Ui.Height;
             if (!string.IsNullOrEmpty(Desc)) h += Dpi.S(2) + Draw.WrapHeight(Desc, DescFont, tw);
+            h += MoreH(tw);
+            if (Under(width)) h += Dpi.S(10) + Accessory.Height;
             h += Dpi.S(14);
             int min = Accessory != null ? Accessory.Height + Dpi.S(24) : Dpi.S(56);
             return Math.Max(min, h);
@@ -371,7 +508,28 @@ namespace NotifyVice
         protected override void OnLayout(LayoutEventArgs levent)
         {
             base.OnLayout(levent);
-            if (Accessory != null) Accessory.Location = new Point(Width - Dpi.S(16) - Accessory.Width, (Height - Accessory.Height) / 2);
+            if (Accessory == null) return;
+            if (Under(Width)) Accessory.Location = new Point(TextX(), Height - Dpi.S(14) - Accessory.Height);
+            else Accessory.Location = new Point(Width - Dpi.S(16) - Accessory.Width, (Height - Accessory.Height) / 2);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool hot = HasMore && link.Contains(e.Location);
+            if (hot != linkHot) { linkHot = hot; Cursor = hot ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (linkHot) { linkHot = false; Cursor = Cursors.Default; Invalidate(); }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (HasMore && link.Contains(e.Location)) Expanded = !expanded;
+            base.OnMouseClick(e);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -379,16 +537,59 @@ namespace NotifyVice
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : theme.Bg);
             Draw.Card(g, ClientRectangle, theme);
+            if (Highlight) Shapes.Stroke(g, new RectangleF(1f, 1f, Width - 2.5f, Height - 2.5f), Dpi.S(7), theme.Accent, 2f);
             int s = Dpi.S(20);
-            Draw.Glyph(g, Glyph, new Rectangle(Dpi.S(18), (Height - s) / 2, s, s), theme.Text2);
+            if (Danger)
+            {
+                using (SolidBrush bar = new SolidBrush(theme.ErrFg)) g.FillRectangle(bar, 0, Dpi.S(8), Dpi.S(4), Height - Dpi.S(16));
+            }
+            Draw.Glyph(g, Glyph, new Rectangle(Dpi.S(18), (Height - s) / 2, s, s), Danger ? theme.ErrFg : theme.Text2);
             int tx = TextX();
             int tw = Math.Max(Dpi.S(80), Width - tx - RightW(Width));
             int th = Fonts.Ui.Height;
             int dh = string.IsNullOrEmpty(Desc) ? 0 : Draw.WrapHeight(Desc, DescFont, tw);
-            int block = th + (dh > 0 ? Dpi.S(2) + dh : 0);
-            int y = (Height - block) / 2;
-            Draw.Text(g, Title, Fonts.Ui, new Rectangle(tx, y, tw, th), theme.Text, Draw.Line);
-            if (dh > 0) Draw.Text(g, Desc, DescFont, new Rectangle(tx, y + th + Dpi.S(2), tw, dh + 2), theme.Text2, Draw.Wrap);
+            int mh = MoreH(tw);
+            int block = th + (dh > 0 ? Dpi.S(2) + dh : 0) + mh;
+            int y = Under(Width) ? Dpi.S(14) : (Height - block) / 2;
+            Draw.Text(g, Title, Danger ? Fonts.UiSemibold : Fonts.Ui, new Rectangle(tx, y, tw, th), Danger ? theme.ErrFg : theme.Text, Draw.Line);
+            if (Danger && !string.IsNullOrEmpty(RiskTag))
+            {
+                int w = Draw.Measure(Title, Fonts.UiSemibold).Width + Dpi.S(10);
+                Size ts = Draw.Measure(RiskTag, Fonts.SmallSemibold);
+                Rectangle tr = new Rectangle(tx + w, y + (th - ts.Height - Dpi.S(4)) / 2, ts.Width + Dpi.S(14), ts.Height + Dpi.S(4));
+                Shapes.Fill(g, tr, tr.Height / 2f, theme.ErrBg);
+                Draw.Text(g, RiskTag, Fonts.SmallSemibold, tr, theme.ErrFg, Draw.Line | TextFormatFlags.HorizontalCenter);
+            }
+            if (Marked)
+            {
+                int d = Dpi.S(7);
+                int x = tx + Math.Min(tw - d, Draw.Measure(Title, Fonts.Ui).Width + Dpi.S(8));
+                Shapes.Fill(g, new RectangleF(x, y + (th - d) / 2f, d, d), d / 2f, theme.Accent);
+            }
+            int ly = y + th;
+            if (dh > 0)
+            {
+                Draw.Text(g, Desc, DescFont, new Rectangle(tx, ly + Dpi.S(2), tw, dh + 2), theme.Text2, Draw.Wrap);
+                ly += Dpi.S(2) + dh;
+            }
+            if (HasMore)
+            {
+                ly += Dpi.S(2);
+                if (expanded)
+                {
+                    int eh = Draw.WrapHeight(More, Fonts.Small, tw);
+                    Draw.Text(g, More, Fonts.Small, new Rectangle(tx, ly, tw, eh + 2), theme.Text2, Draw.Wrap);
+                    ly += eh + Dpi.S(4);
+                }
+                string label = expanded ? "Less" : "More";
+                Font f = linkHot ? new Font(Fonts.Small, FontStyle.Underline) : Fonts.Small;
+                try
+                {
+                    link = new Rectangle(tx, ly, Draw.Measure(label, f).Width + Dpi.S(4), Fonts.Small.Height);
+                    Draw.Text(g, label, f, link, theme.Accent, Draw.Line);
+                }
+                finally { if (linkHot) f.Dispose(); }
+            }
             if (Accessory == null && !string.IsNullOrEmpty(Value))
             {
                 int vw = RightW(Width) - Dpi.S(20);
@@ -579,6 +780,7 @@ namespace NotifyVice
             Controls.Add(footer);
             HandleCreated += delegate { Draw.TitleBar(Handle, theme); };
             HookWheel(scroll);
+            DialogFit.Keep(this);
         }
 
         public void Retheme(Theme t)
@@ -601,14 +803,33 @@ namespace NotifyVice
             HookWheel(c);
         }
 
+        protected void ClearItems()
+        {
+            col.SuspendLayout();
+            foreach (Control c in items) col.Controls.Remove(c);
+            items.Clear();
+            col.ResumeLayout(false);
+            scroll.AutoScrollPosition = new Point(0, 0);
+        }
+
+        // Removes every item and disposes it.
         protected void Clear()
         {
+            col.SuspendLayout();
             foreach (Control c in items)
             {
                 col.Controls.Remove(c);
                 c.Dispose();
             }
             items.Clear();
+            col.ResumeLayout(false);
+            scroll.AutoScrollPosition = new Point(0, 0);
+        }
+
+        protected void ScrollTo(Control c)
+        {
+            if (c == null || !items.Contains(c)) return;
+            scroll.AutoScrollPosition = new Point(0, Math.Max(0, c.Top - Dpi.S(8)));
         }
 
         protected void Relayout()

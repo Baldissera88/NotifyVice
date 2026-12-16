@@ -36,8 +36,8 @@ if (-not (Test-Path -Path $csc)) {
 $cscArgs = @(
     '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/langversion:5',
     '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Xml.dll',
-    '/reference:System.Data.dll', '/reference:System.Management.dll', '/reference:System.ServiceProcess.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll',
-    '/win32icon:NotifyVice.ico', '/resource:NotifyVice.ico,NotifyVice.ico', '/out:NotifyVice.exe'
+    '/reference:System.Data.dll', '/reference:System.Management.dll', '/reference:System.ServiceProcess.dll', '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:Accessibility.dll', '/reference:System.Security.dll',
+    '/win32icon:NotifyVice.ico', '/resource:NotifyVice.ico,NotifyVice.ico', '/resource:CHANGELOG.md,CHANGELOG.md', '/out:NotifyVice.exe'
 ) + $sources
 
 & $csc @cscArgs

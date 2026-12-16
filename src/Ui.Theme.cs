@@ -16,117 +16,89 @@ namespace NotifyVice
         }
     }
 
-    // The same palettes as LogVice, so both tools look like one family.
+    // The same palettes as LogVice and PolicyVice, so the tools look like one family.
     public sealed class Theme
     {
-        public bool IsDark;
+        public bool IsDark, MonoNumbers;
+        public float Corners = 1f;
         public string Name = "";
         public Color Bg, Card, CardAlt, Stroke, Divider, Text, Text2, Text3;
         public Color Accent, AccentHover, OnAccent, AccentSoft;
         public Color Hover, Pressed, Field, FieldStroke;
         public Color ErrBg, ErrFg, WarnBg, WarnFg, OkFg, Zebra, Header;
 
-        public static Theme Light()
+        public static Theme Light() { return From(Palettes.Light()); }
+        public static Theme Dark() { return From(Palettes.Dark()); }
+        public static Theme Vice() { return From(Palettes.Vice()); }
+        public static Theme Terminal() { return From(Palettes.Terminal()); }
+        public static Theme Amber() { return From(Palettes.Amber()); }
+        public static Theme Synthwave() { return From(Palettes.Synthwave()); }
+
+        public static Theme From(Palette p)
         {
             Theme t = new Theme();
-            t.Name = "Light";
-            t.Bg = Hex(0xEEF1F6);
-            t.Card = Hex(0xFFFFFF);
-            t.CardAlt = Hex(0xF5F7FA);
-            t.Stroke = Hex(0xDCE1E8);
-            t.Divider = Hex(0xE6E9EF);
-            t.Text = Hex(0x111418);
-            t.Text2 = Hex(0x454B54);
-            t.Text3 = Hex(0x6E7580);
-            t.Accent = Hex(0x005FB8);
-            t.AccentHover = Mix(t.Accent, Color.White, 0.12f);
-            t.OnAccent = Color.White;
-            t.AccentSoft = Mix(t.Card, t.Accent, 0.14f);
-            t.Hover = Mix(t.Card, Color.Black, 0.055f);
-            t.Pressed = Mix(t.Card, Color.Black, 0.03f);
-            t.Field = Hex(0xFFFFFF);
-            t.FieldStroke = Hex(0xD0D5DD);
-            t.ErrBg = Hex(0xFDE3E5);
-            t.ErrFg = Hex(0xC42B1C);
-            t.WarnBg = Hex(0xFFF1C7);
-            t.WarnFg = Hex(0x9D5D00);
-            t.OkFg = Hex(0x0F7B0F);
-            t.Zebra = Hex(0xF7F9FC);
-            t.Header = Hex(0xF7F9FC);
+            t.Name = p.Name;
+            t.IsDark = p.IsDark;
+            t.Corners = p.Corners;
+            t.MonoNumbers = p.MonoNumbers;
+            t.Bg = Hex(p.Bg);
+            t.Card = Hex(p.Card);
+            t.CardAlt = Hex(p.CardAlt);
+            t.Stroke = Hex(p.Stroke);
+            t.Divider = Hex(p.Divider);
+            t.Text = Hex(p.Text);
+            t.Text2 = Hex(p.Text2);
+            t.Text3 = Hex(p.Text3);
+            t.Accent = Hex(p.Accent);
+            t.AccentHover = Hex(p.AccentHover);
+            t.OnAccent = Hex(p.OnAccent);
+            t.AccentSoft = Hex(p.AccentSoft);
+            t.Hover = Hex(p.Hover);
+            t.Pressed = Hex(p.Pressed);
+            t.Field = Hex(p.Field);
+            t.FieldStroke = Hex(p.FieldStroke);
+            t.ErrBg = Hex(p.ErrBg);
+            t.ErrFg = Hex(p.ErrFg);
+            t.WarnBg = Hex(p.WarnBg);
+            t.WarnFg = Hex(p.WarnFg);
+            t.OkFg = Hex(p.OkFg);
+            t.Zebra = Hex(p.Zebra);
+            t.Header = Hex(p.Header);
             return t;
         }
 
-        public static Theme Dark()
-        {
-            Theme t = new Theme();
-            t.Name = "Dark";
-            t.IsDark = true;
-            t.Bg = Hex(0x191B20);
-            t.Card = Hex(0x24272D);
-            t.CardAlt = Hex(0x2C3037);
-            t.Stroke = Hex(0x131519);
-            t.Divider = Hex(0x363A42);
-            t.Text = Hex(0xF5F7FA);
-            t.Text2 = Hex(0xD3D7DE);
-            t.Text3 = Hex(0xA2A8B2);
-            t.Accent = Hex(0x60CDFF);
-            t.AccentHover = Mix(t.Accent, Color.Black, 0.1f);
-            t.OnAccent = Hex(0x000000);
-            t.AccentSoft = Mix(t.Card, t.Accent, 0.2f);
-            t.Hover = Mix(t.Card, Color.White, 0.06f);
-            t.Pressed = Mix(t.Card, Color.White, 0.035f);
-            t.Field = Hex(0x2A2E35);
-            t.FieldStroke = Hex(0x3A3F48);
-            t.ErrBg = Hex(0x47292B);
-            t.ErrFg = Hex(0xFF99A4);
-            t.WarnBg = Hex(0x45391D);
-            t.WarnFg = Hex(0xFCE100);
-            t.OkFg = Hex(0x6CCB5F);
-            t.Zebra = Hex(0x282B32);
-            t.Header = Hex(0x292C33);
-            return t;
-        }
-
-        public static Theme Vice()
-        {
-            Theme t = new Theme();
-            t.Name = "Vice";
-            t.IsDark = true;
-            t.Bg = Hex(0x120D26);
-            t.Card = Hex(0x1C1535);
-            t.CardAlt = Hex(0x251C45);
-            t.Stroke = Hex(0x0B0819);
-            t.Divider = Hex(0x352A60);
-            t.Text = Hex(0xFFF5FD);
-            t.Text2 = Hex(0xE6D5F7);
-            t.Text3 = Hex(0xB39CD6);
-            t.Accent = Hex(0xFF4FB4);
-            t.AccentHover = Mix(t.Accent, Color.White, 0.12f);
-            t.OnAccent = Hex(0x1A0718);
-            t.AccentSoft = Mix(t.Card, t.Accent, 0.24f);
-            t.Hover = Mix(t.Card, Hex(0xFF78DC), 0.09f);
-            t.Pressed = Mix(t.Card, Hex(0xFF78DC), 0.05f);
-            t.Field = Hex(0x211A3F);
-            t.FieldStroke = Hex(0x3D3070);
-            t.ErrBg = Hex(0x4A1638);
-            t.ErrFg = Hex(0xFF6FA8);
-            t.WarnBg = Hex(0x4A2C1F);
-            t.WarnFg = Hex(0xFFB36B);
-            t.OkFg = Hex(0x2EE6D6);
-            t.Zebra = Hex(0x20183D);
-            t.Header = Hex(0x221A42);
-            return t;
-        }
-
+        // System, or a name that is not known, follows the Windows app mode.
         public static Theme Named(string name)
         {
-            switch (name)
-            {
-                case "Light": return Light();
-                case "Dark": return Dark();
-                case "Vice": return Vice();
-                default: return SystemPrefersDark() ? Dark() : Light();
-            }
+            Palette p = Palettes.Find(name);
+            if (p != null) return From(p);
+            return SystemPrefersDark() ? Dark() : Light();
+        }
+
+        // The theme name saved in Settings, or Vice when none is saved yet. The first start of 3.0 saves the choice at once:
+        // System for a user whose settings from 0.0.2 exist, Vice for a new install.
+        public static string SavedName()
+        {
+            string stored = Prefs.Get("Theme", null);
+            bool migrated = Prefs.Get("ThemeMigrated", null) == "1";
+            bool old = !migrated && Prefs.HasAny("LastTenant", "Tenants", "Bounds");
+            Palettes.ThemeStart s = Palettes.Start(stored, migrated, old);
+            if (s.WriteTheme) Prefs.Set("Theme", s.Name);
+            if (s.WriteMarker) Prefs.Set("ThemeMigrated", "1");
+            return s.Name;
+        }
+
+        // How round the corners of the theme in use are. Set when a control takes a theme, read by Shapes.
+        public static float CornerScale = 1f;
+
+        // A number, time or duration in the theme's font for numbers: the monospace font in Terminal and Amber.
+        public Font Num(Font normal)
+        {
+            if (!MonoNumbers || normal == null) return normal;
+            if (normal == Fonts.Title) return Fonts.MonoTitle;
+            if (normal == Fonts.Small || normal == Fonts.SmallSemibold) return Fonts.MonoSmall;
+            if (normal == Fonts.UiSemibold) return Fonts.MonoSemibold;
+            return Fonts.Mono;
         }
 
         public static Color Hex(int rgb)
@@ -158,8 +130,33 @@ namespace NotifyVice
 
     public static class Fonts
     {
-        public static Font Ui, UiSemibold, Small, SmallSemibold, Title, Mono, MonoSmall, Icons, IconsSmall;
+        public static Font Ui, UiSemibold, Small, SmallSemibold, Title, Mono, MonoSmall, MonoSemibold, MonoTitle, Icons, IconsSmall;
         public static string UiName = "", MonoName = "";
+        // The type scale, in pixels at 100 %: Display 22, Title 19, Heading 15, body 13 (Ui), Small 11.
+        // A big single number, such as a percentage in a ring, uses Px(32, true).
+        public static Font Display { get { return Px(22, true); } }
+        public static Font Heading { get { return Px(15, true); } }
+        static string family = "Segoe UI", semiFamily, displayFamily;
+        static readonly Dictionary<string, Font> px = new Dictionary<string, Font>();
+
+        // A font of the UI family at a height in pixels at 100 %, cached. It follows the size of Ui, so it grows with
+        // the screen scale like the other fonts. Semibold uses the semibold face when one is installed, and the
+        // Display face from 20 pixels up.
+        public static Font Px(float pixels, bool semibold)
+        {
+            float pt = pixels * (Ui != null ? Ui.Size / 13f : 0.75f);
+            string key = pt.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + (semibold ? "s" : "r");
+            Font f;
+            lock (px)
+            {
+                if (px.TryGetValue(key, out f)) return f;
+                string semi = pixels >= 20 && displayFamily != null ? displayFamily : semiFamily;
+                if (!semibold) f = new Font(family, pt);
+                else f = semi != null ? new Font(semi, pt) : new Font(family, pt, FontStyle.Bold);
+                px[key] = f;
+            }
+            return f;
+        }
 
         public static void Init()
         {
@@ -174,9 +171,14 @@ namespace NotifyVice
             catch (Exception) { }
             string ui = Pick(installed, SystemFonts.MessageBoxFont.FontFamily.Name, "Segoe UI Variable Text", "Segoe UI");
             string semi = Pick(installed, null, "Segoe UI Variable Text Semibold", "Segoe UI Semibold");
-            string disp = Pick(installed, null, "Segoe UI Variable Display Semibold", "Segoe UI Semibold");
+            // Windows cuts a font name at 31 characters, so the Display semibold face is listed as "... Semib".
+            string disp = Pick(installed, null, "Segoe UI Variable Display Semibold", "Segoe UI Variable Display Semib", "Segoe UI Semibold");
             string mono = Pick(installed, null, "Cascadia Mono", "Consolas", "Lucida Console");
             string icons = Pick(installed, null, "Segoe Fluent Icons", "Segoe MDL2 Assets");
+            family = ui ?? "Segoe UI";
+            semiFamily = semi;
+            displayFamily = disp;
+            lock (px) px.Clear();
             Ui = new Font(ui, 9.75f);
             UiSemibold = semi != null ? new Font(semi, 9.75f) : new Font(ui, 9.75f, FontStyle.Bold);
             Small = new Font(ui, 8.25f);
@@ -184,6 +186,8 @@ namespace NotifyVice
             Title = disp != null ? new Font(disp, 14f) : new Font(ui, 14f, FontStyle.Bold);
             Mono = mono != null ? new Font(mono, 9.25f) : new Font(FontFamily.GenericMonospace, 9.25f);
             MonoSmall = mono != null ? new Font(mono, 8.25f) : new Font(FontFamily.GenericMonospace, 8.25f);
+            MonoSemibold = new Font(Mono.FontFamily, 9.25f, FontStyle.Bold);
+            MonoTitle = new Font(Mono.FontFamily, 13f, FontStyle.Bold);
             Icons = icons != null ? new Font(icons, 10.5f) : null;
             IconsSmall = icons != null ? new Font(icons, 7.5f) : null;
             UiName = Ui.Name;
@@ -262,6 +266,30 @@ namespace NotifyVice
             get { return @"HKEY_CURRENT_USER\" + Key; }
         }
 
+        // When true nothing is written or removed, such as in a screenshot run.
+        public static bool ReadOnly;
+
+        // True when at least one of the named values is saved, or, with no names, when anything is saved.
+        public static bool HasAny(params string[] names)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(Key))
+                {
+                    if (k == null) return false;
+                    if (names == null || names.Length == 0) return k.ValueCount > 0;
+                    foreach (string n in names) if (k.GetValue(n) != null) return true;
+                    return false;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        public static void Remove(string name)
+        {
+            Set(name, null);
+        }
+
         public static bool GetBool(string name, bool fallback)
         {
             string v = Get(name, null);
@@ -283,6 +311,7 @@ namespace NotifyVice
         // Removes every NotifyVice setting of this user.
         public static void Reset()
         {
+            if (ReadOnly) return;
             try { Registry.CurrentUser.DeleteSubKeyTree(Key, false); } catch (Exception) { }
         }
 
@@ -307,6 +336,7 @@ namespace NotifyVice
 
         public static void Set(string name, string value)
         {
+            if (ReadOnly) return;
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(Key))

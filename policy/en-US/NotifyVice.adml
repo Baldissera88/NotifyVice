@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>NotifyVice</displayName>
+  <description>Policy settings for the NotifyVice message tool.</description>
+  <resources>
+    <stringTable>
+      <string id="NotifyVice">NotifyVice</string>
+      <string id="SUPPORTED_NotifyVice_3_0">NotifyVice 3.0.0 or later</string>
+      <string id="DisableUpdateCheck">Turn off the update check</string>
+      <string id="DisableUpdateCheck_Help">NotifyVice checks GitHub a few seconds after it starts, and then every 6 hours, for a newer version. When there is one, the status bar says so, and the user can install it from NotifyVice: it downloads the files from GitHub, checks them against the release's SHA-256 checksums and runs the installer. The check sends nothing about the user, the tenant or the messages.
+
+If you enable this policy, NotifyVice does not check for updates, does not show the update note, and users cannot turn the check on. Use this when you deploy NotifyVice with Intune or ConfigMgr.
+
+If you disable or do not configure this policy, users can turn the check on or off under Settings &gt; Updates. It is on by default.
+
+The policy is the registry value DisableUpdateCheck (DWORD, 1) under HKLM\SOFTWARE\Policies\NotifyVice.</string>
+      <string id="DisableUsageData">Turn off usage data</string>
+      <string id="DisableUsageData_Help">NotifyVice can send anonymous usage data once a day, but only when the user turns it on under Settings &gt; Data and privacy. It then sends the version, the Windows build, which features were used and how often, and the type of a crash. It never sends the text, title or link of a message, or the name of a tenant, device, group, user or brand. It is never sent as SYSTEM, in Windows PE, during Windows setup or the Enrollment Status Page, or while a task sequence runs.
+
+If you enable this policy, NotifyVice does not count or send usage data, does not ask the user about it, and the user cannot turn it on. Settings says that your organization has turned it off.
+
+If you disable or do not configure this policy, usage data stays off until the user turns it on. There is no policy that turns it on for users.
+
+The policy is the registry value DisableUsageData (DWORD, 1) under HKLM\SOFTWARE\Policies\NotifyVice.</string>
+      <string id="Layout">Layout of the NotifyVice window</string>
+      <string id="Layout_Help">NotifyVice has a new layout with a sidebar, a top bar and a command palette, beside the classic layout.
+
+If you enable this policy, choose Classic or New. NotifyVice uses that layout, the choice in Settings &gt; Appearance is fixed, and the buttons that switch layouts are not shown.
+
+If you disable or do not configure this policy, users choose in Settings &gt; Appearance. The default is Classic.
+
+The policy is the registry value Layout (string, Classic or New) under HKLM\SOFTWARE\Policies\NotifyVice.</string>
+      <string id="Layout_Classic">Classic</string>
+      <string id="Layout_New">New</string>
+      <string id="SignInMethod">How users sign in to Microsoft Entra ID</string>
+      <string id="SignInMethod_Help">NotifyVice signs in to Microsoft Graph through the browser or with a code. With the browser, NotifyVice opens the Microsoft sign-in page and the browser comes back to this PC on http://localhost. On a PC joined to Microsoft Entra ID, with Microsoft Edge, this is often single sign-on. With a code, the user types a code on a web page.
+
+If you enable this policy, choose Browser or Code. NotifyVice uses that method and the choice in Settings is fixed. With Browser, NotifyVice still changes to a code when the browser cannot be started, when Microsoft says the redirect URI is missing, or when the user asks for it in the sign-in window. Choose Code for a PC that has no browser, and Browser for a tenant that blocks the device code flow.
+
+An app registration of your own needs the redirect URI http://localhost under Mobile and desktop applications for the browser sign-in.
+
+If you disable or do not configure this policy, users choose in Settings &gt; Sign-in. The default is Browser.
+
+The policy is the registry value SignInMethod (string, Browser or DeviceCode) under HKLM\SOFTWARE\Policies\NotifyVice.</string>
+      <string id="SignInMethod_Browser">Browser</string>
+      <string id="SignInMethod_DeviceCode">Code (device code)</string>
+      <string id="GraphClientId">Client ID for the sign-in to Intune</string>
+      <string id="GraphClientId_Help">By default NotifyVice signs in to Microsoft Graph with the Microsoft Graph Command Line Tools app (client ID 14d82eec-204b-4c2f-b7e8-296a70dab67e). Use this policy to make NotifyVice sign in with an app registration of your own organization instead.
+
+The app needs the delegated permissions DeviceManagementConfiguration.ReadWrite.All, DeviceManagementManagedDevices.Read.All, DeviceManagementManagedDevices.PrivilegedOperations.All, GroupMember.Read.All and User.Read, the redirect address http://localhost under Mobile and desktop applications, and public client flows turned on.
+
+If you enable this policy, NotifyVice uses this client ID for every tenant, and the client ID that users can set for a tenant is not used. The value must be an ID such as 00000000-0000-0000-0000-000000000000; anything else is ignored.
+
+If you disable or do not configure this policy, users can set a client ID per tenant, and otherwise NotifyVice uses the Microsoft Graph Command Line Tools app.
+
+The policy is the registry value GraphClientId (string) under HKLM\SOFTWARE\Policies\NotifyVice.</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="Layout">
+        <dropdownList refId="Layout" defaultItem="0">Layout:</dropdownList>
+      </presentation>
+      <presentation id="SignInMethod">
+        <dropdownList refId="SignInMethod" defaultItem="0">Sign in with:</dropdownList>
+      </presentation>
+      <presentation id="GraphClientId">
+        <textBox refId="GraphClientId">
+          <label>Client ID</label>
+        </textBox>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

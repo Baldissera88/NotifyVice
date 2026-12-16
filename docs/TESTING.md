@@ -1,12 +1,13 @@
 # Testing NotifyVice on a real tenant
 
-NotifyVice 0.0.2 has only run with its demo tenant. The device script has been checked with PowerShell, but not yet on Windows with Intune. Test in a tenant with a few pilot devices first, and note anything that does not match.
+A checklist for NotifyVice 3.0.0 against a real Intune tenant. Test in a tenant with a few pilot devices first, and note anything that does not match.
 
 ## Before you start
 
 1. An Intune administrator account, or a custom role that can create and assign remediations (Device configurations) and run them (Remote tasks: Run remediation).
 2. Two or three Windows devices with Windows Enterprise E3 or E5 (or another license that includes remediations), Entra joined or hybrid joined, with a user signed in.
 3. Add the tenant in NotifyVice and sign in. Approve the permissions when asked, or have a Global Administrator grant admin consent for Microsoft Graph Command Line Tools.
+4. A second Windows PC with an older NotifyVice (0.0.2) installed with the MSI, for the upgrade check in section 12.
 
 ## 1. The device script on its own
 
@@ -55,8 +56,78 @@ NotifyVice 0.0.2 has only run with its demo tenant. The device script has been c
 - [ ] Add a second tenant, switch with the tenant button, sign in. Each tenant shows its own devices and sent messages
 - [ ] Sign out of one tenant: the other stays signed in
 
+## 7. Sign-in
+
+- [ ] Sign in to a tenant: the browser opens the Microsoft sign-in page and NotifyVice comes back signed in. On a PC joined to Entra ID, with Edge, check whether it is single sign-on
+- [ ] Close the browser tab without signing in: after 3 minutes NotifyVice says it stopped, and nothing is signed in
+- [ ] **Sign in with a code instead**: the code shows, the page accepts it, and NotifyVice is signed in
+- [ ] With an app registration of your own that has no `http://localhost` redirect URI: NotifyVice changes to the code by itself and says why, and AADSTS50011 is named in the text
+- [ ] A user without consent: the message names the missing consent. A Conditional Access block names Conditional Access
+- [ ] The policy `SignInMethod` = `DeviceCode` hides the browser option. `Browser` still falls back to the code when the browser cannot start
+- [ ] The policy `GraphClientId` set: the tenant's client ID box is disabled and says **Set by your organization.**, and sign-in uses the policy app
+- [ ] Close and open NotifyVice: you are signed out. Nothing about the sign-in is in `HKEY_CURRENT_USER\Software\NotifyVice`
+
+## 8. Start page, header and history
+
+- [ ] A new profile (no `HKEY_CURRENT_USER\Software\NotifyVice`): the Start page opens with four cards, and the theme is Vice
+- [ ] A profile that had the older NotifyVice and settings but no theme: it keeps the System theme
+- [ ] **Look around** adds Contoso (demo) for this run. Close and open NotifyVice: it is not there
+- [ ] The last five sent messages show below the cards once a tenant is signed in
+- [ ] Select a message in Sent, change tab, then Back (Alt+Left and the mouse button): you are on the Sent tab with that message selected. Forward goes the other way
+- [ ] Close NotifyVice on the Sent tab and open it again: it opens on the Sent tab
+- [ ] Make the window narrow: Refresh and the theme button move into **More** first, Tenant last
+- [ ] The theme button steps through all six themes and System. Settings > Appearance has the picker
+- [ ] Scroll bars on the Start page, Settings and What's new use the theme. The tables keep the Windows scroll bar
+
+## 9. Settings, Help and Report a problem
+
+- [ ] Settings: search `dark`, `expiry` and `client id` find the settings. Change one, see it in **Changed**, press **Reset**
+- [ ] A setting fixed by a policy shows **Set by your organization.** and cannot be changed (try `Layout` and `DisableUpdateCheck`)
+- [ ] F1 opens the Help menu with Welcome, What's new, Keyboard shortcuts, Command line, Report a problem, Suggest a feature, NotifyVice on GitHub and About
+- [ ] The keyboard shortcuts page lists Alt+Left, Ctrl+K and Ctrl+Shift+C, and shows Alt+1 only in the new layout
+- [ ] **Report a problem** with a tenant signed in, a brand and a sent message: the text shown has no tenant name or ID, no domain, no device, group, user or brand name, no message title or text, and no PC, user or domain name. Check the mail and GitHub versions too
+- [ ] The same in the demo and with no tenant: the text says which mode it was
+
+## 10. Copy for ticket and export
+
+- [ ] Select a sent message and press Ctrl+Shift+C: the text has the header and one row per device, and ends with the legend
+- [ ] Select two devices in the results, copy again: only those two
+- [ ] Export results as CSV: open it in Excel. Umlauts are right, times are ISO, and a title that starts with `=` shows as text
+- [ ] Export results as HTML: open it in a browser in light and dark mode. View the source: no `<script`
+- [ ] Export the sent list as CSV
+
+## 11. The new layout and the command palette
+
+- [ ] **Try the new UI** on the Start page switches to the new layout without reading the devices again. **Classic layout** on Home switches back
+- [ ] The sidebar has Home, Compose, Devices, Sent and Activity, Tools with Test on this PC, Brands and Tenants, and Settings and Help at the bottom. Settings opens the Settings window
+- [ ] Alt+1 to Alt+5 and Alt+Home move between pages, and Ctrl+B folds the sidebar. The sidebar folds by itself in a narrow window
+- [ ] Home shows the tenant, the five newest messages with their reach, quick actions and waiting devices
+- [ ] `NotifyVice.exe --layout new --fold` starts folded in the new layout
+- [ ] The policy `Layout` = `New` and `Classic`: the layout is fixed, no switch shows, and `--layout` is ignored
+- [ ] Ctrl+K and Ctrl+P open the palette in both layouts. Find a page, New message, Test on this PC, a theme, a sent message by title and a setting
+- [ ] Unplug the network, press F5: the lists stay, and the banner says "No connection - showing what was read at ..." with **Retry**. Plug it in and press Retry
+
+## 12. Updates and the MSI
+
+- [ ] With a newer release on GitHub: about 8 seconds after start the status bar says a new version is out, with **Install**
+- [ ] **Install** shows the update dialog with release notes. Install again: the **Updating NotifyVice** window shows five steps, Windows asks for administrator rights once, and NotifyVice opens again in the new version
+- [ ] Start an update while a message is being sent: it says it installs when the send has finished
+- [ ] A failed update (refuse the administrator prompt): the window names the error, the install log path, and has **Retry**, **Show the log** and **Release page**
+- [ ] A release without `SHA256SUMS.txt` is not offered as an update
+- [ ] The policy `DisableUpdateCheck` = 1: no check, no note, and the Settings row is locked
+- [ ] **MSI upgrade 0.0.2 to 3.0.0**: install the 0.0.2 MSI, open it with a tenant and a brand, then run the 3.0.0 MSI while NotifyVice is open. It closes, the 3.0.0 files are installed, and the tenant, brands and sent list are still there. The product code of 3.0.0 is the detection rule in Intune
+- [ ] `msiexec /x {product code} /qn` removes it
+
+## 13. Usage data
+
+- [ ] On a fresh profile NotifyVice asks once about usage data. **No thanks** hides the question for good
+- [ ] Settings > Data and privacy > **What is sent** shows the text: version, Windows build, theme, language and counts, and no message text, titles, links, tenant, device, group, user or brand names
+- [ ] Turn it on, use NotifyVice, and check that nothing is sent as SYSTEM, from the command line, or with `--shot`
+- [ ] The policy `DisableUsageData` = 1: no question, no counting, and the Settings row says your organization has turned it off
+
 ## Things to look for
 
 - Is the time from Send to the message on screen acceptable for Now?
 - Do messages show when the user has do not disturb or focus on?
 - Any device that reports Failed: copy the output from the Sent tab.
+- Anything in Settings, the new layout or the update window that looks cut off or unreadable in one of the six themes, in a narrow window, or at 150% scaling.

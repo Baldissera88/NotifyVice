@@ -57,7 +57,44 @@ namespace NotifyVice
         public GraphSession(string tenant, string clientId)
         {
             Tenant = (tenant ?? "").Trim();
-            ClientId = IsGuid(clientId) ? clientId.Trim().Trim('{', '}') : DefaultClientId;
+            ClientId = ResolveClientId(NotifyPolicy.ClientId(NotifyPolicy.Live), clientId);
+        }
+
+        // The client ID of a sign-in: the policy first, then the one set for the tenant, then Microsoft Graph Command Line Tools.
+        public static string ResolveClientId(string policy, string tenantValue)
+        {
+            if (IsGuid(policy)) return policy.Trim().Trim('{', '}').ToLowerInvariant();
+            if (IsGuid(tenantValue)) return tenantValue.Trim().Trim('{', '}').ToLowerInvariant();
+            return DefaultClientId;
+        }
+
+        // The address of the sign-in service for a tenant ID or domain, ending in oauth2/v2.0/.
+        public static string AuthorityFor(string tenant)
+        {
+            string t = (tenant ?? "").Trim();
+            return "https://login.microsoftonline.com/" + Uri.EscapeDataString(t.Length > 0 ? t : "organizations") + "/oauth2/v2.0/";
+        }
+
+        // Says what a refusal from the sign-in service means, or null for an error without a known cause.
+        public static string Explain(string error, string description)
+        {
+            string d = description ?? "";
+            if (Has(d, "AADSTS50011"))
+                return "The app has no redirect address http://localhost. Add it under Mobile and desktop applications in the app registration, or sign in with a code.";
+            if (Has(d, "AADSTS700016"))
+                return "The app (client ID) was not found in this tenant. Check the client ID for the tenant, or ask an administrator.";
+            if (Has(d, "AADSTS65001") || Has(d, "AADSTS65002") || Has(d, "AADSTS90094"))
+                return "The tenant has not given this app permission yet. Ask an administrator: a Global Administrator has to consent to " + string.Join(", ", Permissions) + ", or you can set your own app for the tenant.";
+            if (Has(d, "AADSTS53003") || Has(d, "AADSTS530003"))
+                return "A Conditional Access policy blocked the sign-in from this device.";
+            if (Has(d, "AADSTS7000218"))
+                return "The app needs public client flows turned on (Allow public client flows) for the code sign-in.";
+            return null;
+        }
+
+        static bool Has(string text, string code)
+        {
+            return text.IndexOf(code, StringComparison.Ordinal) >= 0;
         }
 
         public static string Scopes
@@ -78,14 +115,14 @@ namespace NotifyVice
 
         string Authority
         {
-            get { return "https://login.microsoftonline.com/" + Uri.EscapeDataString(Tenant.Length > 0 ? Tenant : "organizations") + "/oauth2/v2.0/"; }
+            get { return AuthorityFor(Tenant); }
         }
 
         public DeviceCode Start()
         {
             Dictionary<string, object> r = Post(Authority + "devicecode", "client_id=" + Uri.EscapeDataString(ClientId) + "&scope=" + Uri.EscapeDataString(Scopes));
             string err = Json.Str(r, "error_description") ?? Json.Str(r, "error");
-            if (err != null) throw new GraphException(FirstLine(err));
+            if (err != null) throw new GraphException(Explain(Json.Str(r, "error"), err) ?? FirstLine(err));
             DeviceCode d = new DeviceCode();
             d.Code = Json.Str(r, "device_code");
             d.UserCode = Json.Str(r, "user_code");
@@ -114,10 +151,65 @@ namespace NotifyVice
                 if (err == "authorization_pending") continue;
                 if (err == "slow_down") { interval += 5; continue; }
                 if (err == "expired_token") throw new GraphException("The code expired. Start again.");
+                string known = Explain(err, Json.Str(r, "error_description"));
+                if (known != null) throw new GraphException(known);
                 if (err == "authorization_declined" || err == "access_denied") throw new GraphException("The sign-in was declined.");
                 throw new GraphException(FirstLine(Json.Str(r, "error_description") ?? err ?? "The sign-in failed."));
             }
             throw new GraphException("The code expired. Start again.");
+        }
+
+        // Opens the loopback listener and builds the address for the browser. The caller opens Url and then calls
+        // WaitBrowser. loginHint is a user name that is already known, or null. selectAccount asks for another account.
+        // Throws SignInFallbackException when the listener cannot be opened.
+        public BrowserSession StartBrowser(string loginHint, bool selectAccount)
+        {
+            BrowserSession s = new BrowserSession();
+            try
+            {
+                s.Listener = new LoopbackListener("NotifyVice");
+            }
+            catch (Exception ex)
+            {
+                throw new SignInFallbackException("NotifyVice could not listen on this PC for the browser (" + ex.Message + ").");
+            }
+            s.RedirectUri = s.Listener.RedirectUri;
+            s.Verifier = Pkce.NewVerifier();
+            s.State = Pkce.Random(32);
+            s.Nonce = null;
+            s.Url = BrowserAuth.AuthorizeUrl(Tenant, ClientId, s.RedirectUri, Scopes, s.State, s.Nonce, Pkce.Challenge(s.Verifier), loginHint, selectAccount);
+            return s;
+        }
+
+        // Waits until the browser comes back, then trades the code for the tokens. The listener is closed on the way out.
+        // Throws OperationCanceledException on cancel and GraphException with plain words on any other end.
+        public void WaitBrowser(BrowserSession s, WaitHandle cancel, int timeoutSeconds)
+        {
+            BrowserReply r;
+            try { r = s.Listener.Wait(s.State, cancel, timeoutSeconds); }
+            catch (TimeoutException)
+            {
+                throw new GraphException("No answer came from the browser. If the page there shows AADSTS50011, the app needs the redirect address http://localhost. Otherwise try again or sign in with a code.");
+            }
+            finally { s.Dispose(); }
+            if (r.Kind == BrowserReplyKind.StateMismatch) throw new GraphException("The answer did not belong to this sign-in. Start again.");
+            if (r.Kind == BrowserReplyKind.Error) throw new GraphException(BrowserAuth.ErrorText(r.Error, r.Description));
+            Redeem(r.Code, s);
+        }
+
+        // Trades the code for the tokens. The code and the verifier are not kept or written anywhere.
+        void Redeem(string code, BrowserSession s)
+        {
+            Dictionary<string, object> t = Post(Authority + "token",
+                "grant_type=authorization_code&client_id=" + Uri.EscapeDataString(ClientId) + "&code=" + Uri.EscapeDataString(code) +
+                "&redirect_uri=" + Uri.EscapeDataString(s.RedirectUri) + "&code_verifier=" + Uri.EscapeDataString(s.Verifier) +
+                "&scope=" + Uri.EscapeDataString(Scopes));
+            if (!Take(t))
+            {
+                string err = Json.Str(t, "error");
+                string desc = Json.Str(t, "error_description");
+                throw new GraphException(Explain(err, desc) ?? (err == "access_denied" ? "The sign-in was declined." : null) ?? BrowserAuth.ErrorText(err, desc));
+            }
         }
 
         bool Take(Dictionary<string, object> r)

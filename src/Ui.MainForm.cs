@@ -11,12 +11,19 @@ namespace NotifyVice
     using System.Threading;
     using System.Windows.Forms;
 
-    public sealed class MainForm : Form
+    public sealed partial class MainForm : Form
     {
         const int TabCompose = 0, TabDevices = 1, TabSent = 2, TabActivity = 3;
 
         Theme theme;
-        readonly bool demo;
+        // True when the app was started with --demo. Then only the demo tenant is there.
+        bool startedDemo;
+        const string DemoId = "contoso.onmicrosoft.com";
+        // True while the demo tenant, Contoso (demo), is the current one.
+        bool demo
+        {
+            get { return tenant != null && tenant.Key == DemoId; }
+        }
         bool busy;
         List<Tenant> tenants = new List<Tenant>();
         Tenant tenant;
@@ -44,7 +51,7 @@ namespace NotifyVice
         readonly Control[] views = new Control[4];
         readonly List<Control> bars = new List<Control>();
         readonly ToolTip tips = new ToolTip();
-        FlatButton bTenant, bRefresh, bTheme, bSettings, bAbout;
+        FlatButton bTenant, bRefresh, bTheme, bSettings;
 
         // Compose
         readonly ColumnPanel form = new ColumnPanel();
@@ -93,6 +100,8 @@ namespace NotifyVice
         readonly FlatButton bReuse = new FlatButton("Reuse", Glyphs3.Edit);
         readonly FlatButton bWithdraw = new FlatButton("Withdraw", Glyphs3.Cancel);
         readonly FlatButton bDelete = new FlatButton("Delete", Glyphs3.Delete);
+        readonly FlatButton bTicket = new FlatButton("Copy for ticket", Glyphs.Copy);
+        readonly FlatButton bExport = new FlatButton("Export", Glyphs.Export);
         readonly System.Windows.Forms.Timer resultTimer = new System.Windows.Forms.Timer();
 
         // Activity
@@ -100,10 +109,46 @@ namespace NotifyVice
         readonly Label activityTitle = new Label();
         readonly FlatButton bActivityLog = new FlatButton("Open the activity log in LogVice", Glyphs.Log);
 
+        // A lost connection: the lists stay as they were read, and a banner offers Retry.
+        bool lost, firstRead, binding;
+        DateTime? lastRead;
+        System.Windows.Forms.Timer retryTimer;
+        // What --x options the start ignored. Shown once in the status bar.
+        string startNote = "";
+
+        // Parts that other files of this class fill in. A call to one that has no body compiles away.
+        partial void OpenHelpMenu(Control anchor);
+        partial void ShowShortcuts();
+        partial void ShowCommandLine();
+        partial void OpenProblem();
+        partial void OpenFeature();
+        partial void ShowWhatsNew();
+        partial void CheckForUpdatesNow();
+        partial void InitUpdates();
+        partial void Count(string usageCounter);
+        partial void InitUsage();
+        partial void CopyForTicket();
+        partial void ExportResults(bool html);
+        partial void ExportSentList();
+        partial void ShowWelcome();
+        partial void LookAround();
+        partial void GoBack();
+        partial void GoForward();
+        partial void Remember();
+        partial void BuildHeaderV3();
+        partial void OpenPalette();
+        partial void SwitchLayout(string layout);
+        partial void ApplyStartLayout();
+
         public MainForm(bool demoMode)
         {
-            demo = demoMode;
-            Safe.Reporter = delegate (Exception ex) { Status("That did not work: " + ex.Message); };
+            startedDemo = demoMode;
+            Safe.Reporter = delegate (Exception ex)
+            {
+                ProblemLog.Add(DateTime.Now, ex.Message);
+                Telemetry.Crash(ex);
+                Status("That did not work: " + ex.Message);
+            };
             Safe.Status = delegate (string s) { Status(s); };
             Text = "NotifyVice";
             Icon = Program.AppIcon();
@@ -112,7 +157,7 @@ namespace NotifyVice
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(Dpi.S(1280), Dpi.S(840));
             MinimumSize = new Size(Dpi.S(960), Dpi.S(600));
-            LoadBounds();
+            if (!ShellHostStart.Shot) LoadBounds();
             BuildHeader();
             BuildCompose();
             BuildDevices();
@@ -131,13 +176,54 @@ namespace NotifyVice
             themed.Add(busyBar);
             Controls.Add(header);
             Controls.Add(statusBar);
-            theme = Theme.Named(Prefs.Get("Theme", "System"));
+            // --theme is for this run only: nothing is saved, and a change in Settings replaces it.
+            theme = Theme.Named(Program.Start.Theme ?? Theme.SavedName());
             Engine.Logged += OnLogged;
             ApplyTheme();
             tabs.SelectedChanged += Safe.Wrap(delegate { ShowView(); });
             ShowView();
             NewMessage(null);
-            Shown += Safe.Wrap(delegate { Start(); });
+            retryTimer = new System.Windows.Forms.Timer();
+            retryTimer.Interval = ConnectionLost.RetrySeconds * 1000;
+            retryTimer.Tick += Safe.Wrap(delegate { RetryTick(); });
+            InitHooks();
+            InitUpdates();
+            InitUsage();
+            Shown += Safe.Wrap(delegate
+            {
+                Start();
+                if (Program.Start.Shot != null) ShotBegin();
+            });
+            ApplyStartLayout();
+        }
+
+        // What the other parts of the window ask for without knowing the window.
+        void InitHooks()
+        {
+            AppHooks.UpdateStatus = UpdatesUi.StatusText;
+            AppHooks.CheckNow = delegate { CheckForUpdatesNow(); };
+            AppHooks.WhatsNew = delegate { ShowWhatsNew(); };
+            AppHooks.UsageOn = delegate { return Telemetry.On; };
+            AppHooks.SetUsage = Telemetry.SetOn;
+            AppHooks.UsageAsked = Telemetry.MarkAsked;
+            AppHooks.UsageWhatIsSent = Telemetry.ShowWhatIsSent;
+            AppHooks.CurrentLayout = LayoutNow;
+            AppHooks.SetLayout = delegate (string layout) { SwitchLayout(layout); };
+            AppHooks.ManageTenants = delegate { ManageTenants(); };
+            AppHooks.SearchSettings = SettingsCatalog.SearchPairs;
+            AppHooks.OpenSettingsPage = delegate (IWin32Window owner, string pageId) { RunSettings(owner, pageId); };
+        }
+
+        // Counts a fact that UsageFacts turned into a counter name. Null means the fact is not one that is counted.
+        void CountFact(string counter)
+        {
+            if (counter != null) Count(counter);
+        }
+
+        // Writes an error that the window showed into the list that Report a problem offers.
+        static void Problem(string text)
+        {
+            ProblemLog.Add(DateTime.Now, text);
         }
 
         // ---------- building ----------
@@ -163,19 +249,16 @@ namespace NotifyVice
             bRefresh = Button("Refresh", Glyphs.Refresh, delegate { Reload(); });
             bTheme = Button("", Glyphs.Theme, delegate { CycleTheme(); });
             bSettings = Button("", Glyphs2.Settings, delegate { OpenSettings(); });
-            bAbout = Button("", Glyphs.Info, delegate { About(); });
             if (Fonts.Icons == null)
             {
                 bTheme.Text = "Theme";
                 bSettings.Text = "Settings";
-                bAbout.Text = "About";
             }
             Tip(bTenant, "Switch tenant, sign in or out, and manage tenants (Ctrl+T)");
             Tip(bRefresh, "Read devices and sent messages again (F5)");
             Tip(bTheme, "Change the theme");
             Tip(bSettings, "Settings (Ctrl+,)");
-            Tip(bAbout, "About NotifyVice (F1)");
-            foreach (FlatButton b in new FlatButton[] { bTenant, bRefresh, bTheme, bSettings, bAbout })
+            foreach (FlatButton b in new FlatButton[] { bTenant, bRefresh, bTheme, bSettings })
             {
                 b.Margin = new Padding(Dpi.S(2), 0, 0, 0);
                 toolbar.Controls.Add(b);
@@ -218,6 +301,7 @@ namespace NotifyVice
             statusRight.Text = "NotifyVice " + Cli.Version;
             statusBar.Controls.Add(statusLeft);
             statusBar.Controls.Add(statusRight);
+            BuildHeaderV3();
         }
 
         static TextBox Box(bool multi)
@@ -468,6 +552,11 @@ namespace NotifyVice
             messages.MenuExtras = delegate (ContextMenuStrip m, Sent s)
             {
                 Menus.Add(m, "Read results", delegate { ReadResults(s, true); });
+                Menus.Add(m, "Copy for ticket", delegate { CopyForTicket(); });
+                Menus.Add(m, "Export results as CSV", delegate { ExportResults(false); });
+                Menus.Add(m, "Export results as HTML report", delegate { ExportResults(true); });
+                Menus.Add(m, "Export the list of sent messages", delegate { ExportSentList(); });
+                Menus.Separator(m);
                 Menus.Add(m, "Reuse as a new message", delegate { Reuse(s); });
                 Menus.Add(m, "Withdraw…", delegate { Withdraw(s); });
                 Menus.Add(m, "Delete from Intune…", delegate { DeleteSent(s); });
@@ -493,6 +582,7 @@ namespace NotifyVice
             receipts.MenuExtras = delegate (ContextMenuStrip m, Receipt r)
             {
                 Menus.Add(m, "Send again to the selected devices", delegate { ResendSelected(); });
+                Menus.Add(m, "Copy for ticket", delegate { CopyForTicket(); });
                 Menus.Add(m, "Copy output", delegate { Menus.Copy(r.Output); });
             };
 
@@ -507,7 +597,7 @@ namespace NotifyVice
             rbtn.Dock = DockStyle.Right;
             rbtn.AutoSize = true;
             rbtn.WrapContents = false;
-            foreach (FlatButton b in new FlatButton[] { bResults, bResend, bReuse, bWithdraw, bDelete })
+            foreach (FlatButton b in new FlatButton[] { bResults, bResend, bTicket, bExport, bReuse, bWithdraw, bDelete })
             {
                 b.Compact = true;
                 b.AutoWidth();
@@ -517,11 +607,15 @@ namespace NotifyVice
             }
             bResults.Click += Safe.Wrap(delegate { if (messages.Current != null) ReadResults(messages.Current, true); });
             bResend.Click += Safe.Wrap(delegate { ResendWaiting(); });
+            bTicket.Click += Safe.Wrap(delegate { CopyForTicket(); });
+            bExport.Click += Safe.Wrap(delegate { ExportMenu(); });
             bReuse.Click += Safe.Wrap(delegate { if (messages.Current != null) Reuse(messages.Current); });
             bWithdraw.Click += Safe.Wrap(delegate { if (messages.Current != null) Withdraw(messages.Current); });
             bDelete.Click += Safe.Wrap(delegate { if (messages.Current != null) DeleteSent(messages.Current); });
             Tip(bResults, "Read what the devices reported. Done every 30 seconds while this tab is open.");
             Tip(bResend, "Run the message again on devices that have not reported yet");
+            Tip(bTicket, "Copy the message and what the devices reported as text for a ticket (Ctrl+Shift+C)");
+            Tip(bExport, "Save the results as CSV or an HTML report, or the list of sent messages as CSV");
             Tip(bReuse, "Start a new message with the same text");
             Tip(bWithdraw, "Devices that have not shown it yet do not show it, and the notification is removed where it is still in the notification center");
             Tip(bDelete, "Delete the remediation from Intune");
@@ -557,12 +651,22 @@ namespace NotifyVice
             themed.Add(messages);
             themed.Add(receipts);
 
-            resultTimer.Interval = demo ? 5000 : 30000;
+            resultTimer.Interval = startedDemo ? 5000 : 30000;
             resultTimer.Tick += Safe.Wrap(delegate
             {
                 if (tabs.Selected == TabSent && messages.Current != null && !busy && WindowState != FormWindowState.Minimized && Recent(messages.Current)) ReadResults(messages.Current, false);
             });
             resultTimer.Start();
+        }
+
+        void ExportMenu()
+        {
+            ContextMenuStrip m = Menus.New(theme);
+            Menus.Add(m, "Export results as CSV", delegate { ExportResults(false); });
+            Menus.Add(m, "Export results as HTML report", delegate { ExportResults(true); });
+            Menus.Separator(m);
+            Menus.Add(m, "Export the list of sent messages", delegate { ExportSentList(); });
+            m.Show(bExport, new Point(0, bExport.Height));
         }
 
         static bool Recent(Sent s)
@@ -637,8 +741,8 @@ namespace NotifyVice
 
         void CycleTheme()
         {
-            string[] order = { "System", "Light", "Dark", "Vice" };
-            string cur = Prefs.Get("Theme", "System");
+            string[] order = Palettes.Choices;
+            string cur = Theme.SavedName();
             int i = Array.IndexOf(order, cur);
             string next = order[(i + 1) % order.Length];
             Prefs.Set("Theme", next);
@@ -745,6 +849,7 @@ namespace NotifyVice
             views[tabs.Selected].BringToFront();
             if (tabs.Selected == TabCompose) form.Relayout();
             if (tabs.Selected == TabSent && messages.Current != null && !messages.Current.ReceiptsRead) ReadResults(messages.Current, false);
+            Remember();
         }
 
         void Status(string text)
@@ -757,15 +862,12 @@ namespace NotifyVice
         void Start()
         {
             form.Relayout();
-            if (demo)
+            startNote = Program.Start.Note;
+            if (startedDemo)
             {
-                Tenant t = new Tenant();
-                t.Name = "Contoso (demo)";
-                t.Id = "contoso.onmicrosoft.com";
-                t.Sender = "Contoso IT";
-                tenants = new List<Tenant> { t };
-                sessions[t.Key] = new DemoTenant();
-                Use(t);
+                Count("demo");
+                StartDemo();
+                if (startNote.Length > 0) Status(startNote);
                 return;
             }
             tenants = Tenant.Load();
@@ -773,6 +875,55 @@ namespace NotifyVice
             Tenant pick = tenants.Count > 0 ? tenants[0] : null;
             foreach (Tenant t in tenants) if (t.Key == last) pick = t;
             Use(pick);
+            if (startNote.Length > 0 && Api == null) Status(startNote);
+            // The first time, with no tenant yet, the start page says what NotifyVice does.
+            if (tenants.Count == 0 && Prefs.GetBool("StartPage", true) && !ShellHostStart.Shot) ShowWelcome();
+            if (!ShellHostStart.Shot) CountStarts();
+        }
+
+        // The usage question is asked once, at the third start, when the start page has not been opened in this run to ask it.
+        void CountStarts()
+        {
+            int starts = Prefs.GetInt("Starts", 0, 0, 1000000) + 1;
+            Prefs.Set("Starts", starts.ToString(CultureInfo.InvariantCulture));
+            if (starts != 3) return;
+            System.Windows.Forms.Timer ask = new System.Windows.Forms.Timer();
+            ask.Interval = 3000;
+            ask.Tick += Safe.Wrap(delegate
+            {
+                ask.Stop();
+                ask.Dispose();
+                if (IsDisposed || WelcomeVisible || startPage != null) return;
+                Telemetry.AskOnce(this, theme);
+            });
+            ask.Start();
+        }
+
+        // Adds the demo tenant "Contoso (demo)" next to the tenants and switches to it, for this run. It is not saved.
+        // With --demo it is the only tenant.
+        void StartDemo()
+        {
+            Tenant t = null;
+            foreach (Tenant x in tenants) if (x.Key == DemoId) t = x;
+            if (t == null)
+            {
+                t = new Tenant();
+                t.Name = "Contoso (demo)";
+                t.Id = DemoId;
+                t.Sender = "Contoso IT";
+            }
+            if (startedDemo) tenants = new List<Tenant> { t };
+            else if (!tenants.Contains(t)) tenants.Add(t);
+            if (!sessions.ContainsKey(t.Key)) sessions[t.Key] = new DemoTenant();
+            Use(t);
+        }
+
+        // The tenants that are saved, without the demo tenant.
+        int RealTenantCount()
+        {
+            int n = 0;
+            foreach (Tenant t in tenants) if (t.Key != DemoId) n++;
+            return n;
         }
 
         ITenantApi Api
@@ -787,6 +938,9 @@ namespace NotifyVice
         void Use(Tenant t)
         {
             tenant = t;
+            resultTimer.Interval = startedDemo || demo ? 5000 : 30000;
+            StopRetry();
+            lastRead = null;
             allDevices = null;
             sent = new List<Sent>();
             targetGroups.Clear();
@@ -802,11 +956,13 @@ namespace NotifyVice
             {
                 Banner("Add a tenant to send messages. You can already write a message and test it on this PC.", false, "Add tenant", Glyphs3.Add, delegate { ManageTenants(); });
                 Status("No tenant yet.");
+                FirstRead();
             }
             else if (Api == null)
             {
                 Banner("Sign in to " + t.Label + " to see its devices and send messages.", false, "Sign in", Glyphs.Shield, delegate { SignIn(); });
                 Status("Not signed in to " + t.Label + ".");
+                FirstRead();
             }
             else
             {
@@ -814,6 +970,15 @@ namespace NotifyVice
                 Reload();
             }
             ComposeChanged();
+            RefreshWelcome();
+        }
+
+        // After the first read, or when there is nothing to read: the tab of the last run comes back, once.
+        void FirstRead()
+        {
+            if (firstRead) return;
+            firstRead = true;
+            if (!ShellHostStart.Shot && !WelcomeVisible) RestoreLastTab();
         }
 
         void UpdateHeader()
@@ -836,6 +1001,8 @@ namespace NotifyVice
                     return;
                 }
                 sessions[tenant.Key] = d.Api;
+                ScrubNames.AddApi(d.Api);
+                CountFact(UsageFacts.SignIn(d.MethodUsed));
             }
             Use(tenant);
         }
@@ -871,7 +1038,13 @@ namespace NotifyVice
                 d.ShowDialog(this);
                 if (!d.Changed) return;
             }
+            int before = RealTenantCount();
+            Tenant demoEntry = null;
+            foreach (Tenant x in tenants) if (x.Key == DemoId) demoEntry = x;
             tenants = Tenant.Load();
+            if (tenants.Count > before) Count("tenant_add");
+            // The demo tenant is not saved, so it is added again when it was there.
+            if (demoEntry != null && !startedDemo) tenants.Add(demoEntry);
             Tenant keep = null;
             foreach (Tenant t in tenants) if (tenant != null && t.Key == tenant.Key) keep = t;
             if (keep == null && tenants.Count > 0) keep = tenants[tenants.Count - 1];
@@ -887,6 +1060,8 @@ namespace NotifyVice
             busy = true;
             busyBar.Running = true;
             bRefresh.Enabled = false;
+            ScrubNames.AddApi(api);
+            ScrubNames.AddTenant(tenant);
             Status("Reading devices and sent messages from " + api.Label + "…");
             string key = tenant.Key;
             ThreadPool.QueueUserWorkItem(delegate
@@ -908,19 +1083,62 @@ namespace NotifyVice
                     if (tenant == null || tenant.Key != key) return;
                     if (err != null)
                     {
+                        if (ConnectionLost.IsLost(err))
+                        {
+                            // What is shown stays. The banner offers Retry, and the window tries again every 10 seconds.
+                            LostBanner();
+                            Status("No connection to " + api.Label + ".");
+                            FirstRead();
+                            return;
+                        }
+                        StopRetry();
+                        Problem("Could not read " + api.Label + ": " + err.Message);
                         Banner("Could not read " + api.Label + ": " + err.Message, true, "Sign in again", Glyphs.Shield, delegate { sessions.Remove(key); SignIn(); });
                         Status("Reading failed.");
+                        FirstRead();
                         return;
                     }
+                    StopRetry();
+                    lastRead = DateTime.Now;
+                    ScrubNames.AddDevices(devs);
+                    ScrubNames.AddSent(hist);
                     Banner(null, false, null, null, null);
                     allDevices = devs;
                     BindDevices();
                     BindSent(hist, null);
                     UpdateHeader();
                     ComposeChanged();
-                    Status(Txt.Plural(devs.Count, "Windows device", "Windows devices") + " and " + Txt.Plural(hist.Count, "sent message", "sent messages") + " in " + api.Label + ".");
+                    Status(Txt.Plural(devs.Count, "Windows device", "Windows devices") + " and " + Txt.Plural(hist.Count, "sent message", "sent messages") + " in " + api.Label + "." + (startNote.Length > 0 ? " " + startNote : ""));
+                    startNote = "";
+                    FirstRead();
                 });
             });
+        }
+
+        // The banner of a lost connection. The lists keep what was read before.
+        void LostBanner()
+        {
+            lost = true;
+            Banner(ConnectionLost.Banner(lastRead), false, "Retry", Glyphs.Refresh, delegate { Reload(); });
+            retryTimer.Start();
+        }
+
+        // A good read, or another kind of answer: the lost connection banner is no longer true.
+        void StopRetry()
+        {
+            retryTimer.Stop();
+            if (!lost) return;
+            lost = false;
+            Banner(null, false, null, null, null);
+        }
+
+        // At most one automatic try every 10 seconds, and only while a page that shows what was read is open.
+        void RetryTick()
+        {
+            if (!lost || busy || Api == null || WindowState == FormWindowState.Minimized) return;
+            bool shown = tabs.Selected == TabDevices || tabs.Selected == TabSent || shellHomeShown;
+            if (!shown || WelcomeVisible) return;
+            Reload();
         }
 
         void BindDevices()
@@ -971,6 +1189,14 @@ namespace NotifyVice
 
         void BindSent(List<Sent> hist, string select)
         {
+            binding = true;
+            try { BindSentRows(hist, select); }
+            finally { binding = false; }
+            RefreshWelcome();
+        }
+
+        void BindSentRows(List<Sent> hist, string select)
+        {
             Sent cur = messages.Current;
             string want = select ?? (cur != null ? cur.ScriptId : null);
             // Keep results already read.
@@ -1000,6 +1226,8 @@ namespace NotifyVice
             Sent s = messages.Current;
             bool on = s != null && !busy;
             foreach (FlatButton b in new FlatButton[] { bResults, bReuse, bWithdraw, bDelete }) b.Enabled = on;
+            bTicket.Enabled = s != null;
+            bExport.Enabled = s != null || sent.Count > 0;
             bResend.Enabled = on && s.ReceiptsRead && s.Count(ResultKind.Waiting) > 0;
             if (s == null)
             {
@@ -1009,6 +1237,7 @@ namespace NotifyVice
             }
             ShowReceipts(s);
             if (read && !s.ReceiptsRead && tabs.Selected == TabSent) ReadResults(s, false);
+            if (read && !binding && tabs.Selected == TabSent) Remember();
         }
 
         void ShowReceipts(Sent s)
@@ -1036,6 +1265,7 @@ namespace NotifyVice
             if (api == null || busy) return;
             busy = true;
             busyBar.Running = true;
+            if (say) Count("results_read");
             if (say) Status("Reading results of \"" + Txt.Short(s.Title, 60) + "\"…");
             string key = tenant.Key;
             ThreadPool.QueueUserWorkItem(delegate
@@ -1050,9 +1280,18 @@ namespace NotifyVice
                     if (tenant == null || tenant.Key != key) return;
                     if (err != null)
                     {
+                        if (ConnectionLost.IsLost(err))
+                        {
+                            LostBanner();
+                            Status("No connection to " + api.Label + ".");
+                            return;
+                        }
+                        Problem("Results could not be read: " + err.Message);
                         Status("Results could not be read: " + err.Message);
                         return;
                     }
+                    lastRead = DateTime.Now;
+                    StopRetry();
                     messages.Grid.Invalidate();
                     if (messages.Current == s) ShowReceipts(s);
                     MessageSelected(false);
@@ -1203,6 +1442,7 @@ namespace NotifyVice
         {
             brand = b;
             if (remember) Prefs.Set("Brand", b != null ? b.Name : null);
+            if (remember && b != null) Count("brand_used");
             if (b != null && b.Sender.Length > 0) tSender.Text = b.Sender;
             bBrand.Text = b != null ? b.Name : "No branding";
             bBrand.AutoWidth();
@@ -1240,6 +1480,7 @@ namespace NotifyVice
 
         void ManageBrands()
         {
+            Count("brand_edit");
             using (BrandsDialog d = new BrandsDialog(theme))
             {
                 d.ShowDialog(this);
@@ -1260,6 +1501,7 @@ namespace NotifyVice
                 MessageBox.Show(this, string.Join("\n", problems.ToArray()), "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+            Count("test_here");
             testing = true;
             bTest.Enabled = false;
             Status(m.Display == Display.Window ? "Showing the window on this PC. Press the button in it, or wait " + m.WaitMinutes + " minutes…" : "Showing the notification on this PC…");
@@ -1360,10 +1602,15 @@ namespace NotifyVice
                     bSend.Enabled = true;
                     if (err != null)
                     {
+                        Problem("Not sent: " + err.Message);
                         Status("Not sent: " + err.Message);
                         MessageBox.Show(this, "The message was not sent.\n\n" + err.Message, "NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
+                    Count(d == Delivery.Now ? "send_now" : "send_checkin");
+                    CountFact(UsageFacts.Target(t.Kind == TargetKind.AllDevices ? "all" : t.Kind == TargetKind.Groups ? "groups" : "devices"));
+                    CountFact(UsageFacts.Display(m.Display == Display.Window ? "window" : "notification"));
+                    CountFact(UsageFacts.Severity(m.Severity.ToString()));
                     string done;
                     if (d == Delivery.NextCheckIn) done = "Assigned to " + t.Describe() + ". Devices show it when they check in.";
                     else done = "Sent to " + Txt.Plural(res.Pushed, "device", "devices") + (res.Failed.Count > 0 ? ", " + res.Failed.Count + " failed" : "") + (res.Assigned ? ", and assigned for devices that are off" : "") + ".";
@@ -1424,6 +1671,7 @@ namespace NotifyVice
                 return;
             }
             NewMessage(m.Copy());
+            Count("reuse");
             tabs.Selected = TabCompose;
             Status(m.Body.Length == 0 ? "Only the title is known for this message, as it was sent from another computer. Write the text again." : "Copied into a new message. Check the date in Show until.");
         }
@@ -1441,7 +1689,7 @@ namespace NotifyVice
                 d.Name = r.DeviceName;
                 list.Add(d);
             }
-            Resend(s, list);
+            Resend(s, list, "resend_waiting");
         }
 
         void ResendSelected()
@@ -1456,10 +1704,10 @@ namespace NotifyVice
                 d.Name = r.DeviceName;
                 list.Add(d);
             }
-            Resend(s, list);
+            Resend(s, list, "resend_selected");
         }
 
-        void Resend(Sent s, List<Device> list)
+        void Resend(Sent s, List<Device> list, string counter)
         {
             ITenantApi api = Api;
             if (api == null || busy || list.Count == 0) return;
@@ -1469,6 +1717,7 @@ namespace NotifyVice
                 return;
             }
             if (MessageBox.Show(this, "Run \"" + Txt.Short(s.Title, 80) + "\" again on " + Txt.Plural(list.Count, "device", "devices") + "?\n\nUsers who already saw it do not see it again.", "NotifyVice", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            Count(counter);
             busy = true;
             busyBar.Running = true;
             ThreadPool.QueueUserWorkItem(delegate
@@ -1493,6 +1742,7 @@ namespace NotifyVice
             ITenantApi api = Api;
             if (api == null || busy) return;
             if (MessageBox.Show(this, "Withdraw \"" + Txt.Short(s.Title, 80) + "\"?\n\nDevices that have not shown it yet do not show it. Where the notification is still in the notification center, it is removed the next time the device runs it. The remediation stays in Intune, so the results are kept.", "NotifyVice", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            Count("withdraw");
             Background("Withdrawing…", delegate { Engine.Withdraw(api, s); }, delegate
             {
                 Status("Withdrawn.");
@@ -1505,6 +1755,7 @@ namespace NotifyVice
             ITenantApi api = Api;
             if (api == null || busy) return;
             if (MessageBox.Show(this, "Delete \"" + Txt.Short(s.Title, 80) + "\" from Intune?\n\nThe remediation and its results are deleted. Devices that have not run it yet do not show the message. This cannot be undone.", "NotifyVice", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+            Count("delete");
             string key = tenant.Key;
             Background("Deleting…", delegate { Engine.Delete(api, key, s); }, delegate
             {
@@ -1591,6 +1842,7 @@ namespace NotifyVice
                     return;
                 }
                 LogViceLink.Open(exe, path);
+                Count("logvice_open");
                 Status("Opened in LogVice: " + path);
             }
             catch (Exception ex) { Status("LogVice did not start: " + ex.Message); }
@@ -1618,18 +1870,36 @@ namespace NotifyVice
             catch (Exception) { }
         }
 
+        // Like OpenUrl, but for the sign-in page: it throws when the address is not https or the browser does not start,
+        // so the caller can switch to the device code.
+        public static void OpenUrlOrThrow(string url)
+        {
+            Uri u;
+            if (string.IsNullOrEmpty(url) || !Uri.TryCreate(url, UriKind.Absolute, out u) || u.Scheme != Uri.UriSchemeHttps)
+                throw new InvalidOperationException("the sign-in address is not a secure web address");
+            if (Program.IsAdmin) Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + url + "\"");
+            else Process.Start(url);
+        }
+
         // ---------- dialogs ----------
 
         void OpenSettings()
         {
-            using (SettingsDialog d = new SettingsDialog(theme))
+            Count("settings");
+            RunSettings(this, null);
+        }
+
+        // Settings, on a page when one is named. The theme and the brands are read again when it closes.
+        void RunSettings(IWin32Window owner, string pageId)
+        {
+            using (SettingsDialog d = new SettingsDialog(theme, pageId))
             {
                 d.ThemeChanged += delegate
                 {
-                    theme = Theme.Named(Prefs.Get("Theme", "System"));
+                    theme = Theme.Named(Theme.SavedName());
                     ApplyTheme();
                 };
-                d.ShowDialog(this);
+                d.ShowDialog(owner);
             }
             UseBrand(brand != null ? FindBrand(brand.Name) : null, false);
             ComposeChanged();
@@ -1646,16 +1916,24 @@ namespace NotifyVice
         {
             try
             {
+                // The palette and the places of the new layout first, then Back and Forward.
+                if (ShellKey(keyData)) return true;
+                if (HandleNavKey(keyData)) return true;
                 switch (keyData)
                 {
                     case Keys.F5: Reload(); return true;
-                    case Keys.F1: About(); return true;
+                    case Keys.F1:
+                        if (shellNew && shellSidebar != null) ShellHelp(new Point(Dpi.S(16), Math.Max(0, shellSidebar.Height - Dpi.S(40))));
+                        else OpenHelpMenu(bHelp);
+                        return true;
+                    case Keys.Control | Keys.Shift | Keys.C: CopyForTicket(); return true;
                     case Keys.Control | Keys.Enter: Send(); return true;
                     case Keys.Control | Keys.Shift | Keys.Enter: TestHere(); return true;
                     case Keys.Control | Keys.T: TenantMenu(); return true;
                     case Keys.Control | Keys.Oemcomma: OpenSettings(); return true;
                     case Keys.Control | Keys.F: tabs.Selected = TabDevices; search.Focus(); search.SelectAll(); return true;
                     case Keys.Escape:
+                        if (CloseWelcome()) return true;
                         if (search.Focused && search.Text.Length > 0) { search.Text = ""; return true; }
                         break;
                 }
