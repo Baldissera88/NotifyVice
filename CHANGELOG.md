@@ -6,10 +6,33 @@ All versions of NotifyVice, newest first.
 
 | Version | Highlights | Upgrade |
 |---|---|---|
-| **3.1.0** (latest) | Add a tenant with one sign-in, and clean-up of expired messages in Intune | From 3.0.0 NotifyVice updates itself; from 0.0.2, install it once with the MSI |
+| **3.2.0** (latest) | A version card on the Start page and Home, and an update check every time NotifyVice opens | From 3.0.0 NotifyVice updates itself; from 0.0.2, install it once with the MSI |
+| 3.1.0 | Add a tenant with one sign-in, and clean-up of expired messages in Intune | |
 | 3.0.0 | Six themes, Settings, Help, updates from GitHub, browser sign-in, Copy for ticket and export, a command palette and an optional new layout | 0.0.2 has no update check: install 3.0.0 with the MSI or replace the exe once. From 3.0.0 NotifyVice updates itself |
 | 0.0.2 | Test on this PC, and brands with a sender, an icon and a banner | |
 | 0.0.1 | First version: compose, send, Sent results, several tenants | |
+
+## NotifyVice 3.2.0
+
+17 December 2026.
+
+| | |
+|---|---|
+| Product code | `{A5F1203B-2ED7-48A3-A30E-373A076B4DD0}` |
+| Upgrade code | `{EE9B8A6E-EA77-4DC9-AB06-16D2E6DB4A77}` (unchanged) |
+| Files | `NotifyVice.msi`, `NotifyVice.exe`, `SHA256SUMS.txt` |
+
+NotifyVice 3.2.0 shows the version you have and whether it is up to date on the Start page, and checks for a new version every time it opens.
+
+### New in 3.2.0
+
+- **Version card.** The Start page and Home now show a version card: the version you have, how it was installed, and whether it is up to date, with **Update**, **What's new** and **Check now**.
+- **Checks when it opens.** NotifyVice checks for a new version as soon as it opens, then every 6 hours. **Update** looks at the release again before it installs.
+- **Check now** from Settings or the Help menu shows its answer on the card when the Start page or Home is open.
+
+### Changed in 3.2.0
+
+- The start page shows the version and the update state, and the check runs every time the app opens.
 
 ## NotifyVice 3.1.0
 
@@ -151,13 +174,14 @@ NotifyVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs
 
 | Package | How to upgrade from an earlier version |
 | --- | --- |
-| NotifyVice.msi | Run the 3.1.0 MSI. It replaces an earlier NotifyVice in place, with no uninstall needed |
+| NotifyVice.msi | Run the 3.2.0 MSI. It replaces an earlier NotifyVice in place, with no uninstall needed |
 | NotifyVice.exe (portable) | Replace the exe. Your settings stay in the registry of your account |
 
 | MSI setting | Value |
 | --- | --- |
 | Install command | `msiexec /i NotifyVice.msi /qn` |
-| Uninstall command | `msiexec /x {30ACDAF6-2F37-4602-AD2E-865E53A1C7B3} /qn` |
+| Uninstall command | `msiexec /x {A5F1203B-2ED7-48A3-A30E-373A076B4DD0} /qn` |
+| Product code (3.2.0) | `{A5F1203B-2ED7-48A3-A30E-373A076B4DD0}` |
 | Product code (3.1.0) | `{30ACDAF6-2F37-4602-AD2E-865E53A1C7B3}` |
 | Product code (3.0.0) | `{750ED2D8-C1F2-407C-BD0A-CBA9932FDD80}` |
 | Product code (0.0.2) | `{B4F7E214-6800-4FA9-AA42-DB8961D3CA37}` |
@@ -167,7 +191,7 @@ NotifyVice needs Windows 10, Windows 11 or Windows Server 2016 or later. It runs
 | Install context | System, per machine |
 | Restart | Not needed |
 
-In Intune or ConfigMgr, add 3.1.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
+In Intune or ConfigMgr, add 3.2.0 as a new app that supersedes the earlier version and detects the new product code. Devices then upgrade without an uninstall step.
 
 ## Known limitations
 

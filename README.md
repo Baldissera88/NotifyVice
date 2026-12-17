@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 3.1.0" src="https://img.shields.io/badge/version-3.1.0-005fb8">
+  <img alt="Version 3.2.0" src="https://img.shields.io/badge/version-3.2.0-005fb8">
   <a href="../../actions/workflows/build.yml"><img alt="Build" src="../../actions/workflows/build.yml/badge.svg"></a>
   <img alt="Windows 10, 11 and Server 2016 or later" src="https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server%202016%2B-0078d4">
   <img alt=".NET Framework 4.5 or later, included in Windows" src="https://img.shields.io/badge/.NET%20Framework-4.5%2B%20(in%20Windows)-512bd4">
@@ -27,7 +27,12 @@ It is a companion to [LogVice](https://github.com/Baldissera88/LogVice), [Policy
 
 **Full guide:** [docs/GUIDE.md](docs/GUIDE.md) explains every part of NotifyVice, one task at a time.
 
-**On this page:** [What's new in 3.1](#whats-new-in-31) · [What's new in 3.0](#whats-new-in-30) · [Versions](#versions) · [How it works](#how-it-works) · [Messages](#messages) · [Test on this PC](#test-on-this-pc) · [Brands](#brands) · [Sent messages](#sent-messages) · [Sign-in](#sign-in-and-permissions) · [Settings](#settings) · [Help and feedback](#help-and-feedback) · [Updates](#updates) · [The new layout](#the-new-layout) · [Command line](#command-line) · [Deploy, updates and policies](#deploy-updates-and-policies) · [Privacy](#privacy) · [Building](#building) · [Changelog](#changelog) · [License](#license)
+**On this page:** [What's new in 3.2](#whats-new-in-32) · [What's new in 3.1](#whats-new-in-31) · [What's new in 3.0](#whats-new-in-30) · [Versions](#versions) · [How it works](#how-it-works) · [Messages](#messages) · [Test on this PC](#test-on-this-pc) · [Brands](#brands) · [Sent messages](#sent-messages) · [Sign-in](#sign-in-and-permissions) · [Settings](#settings) · [Help and feedback](#help-and-feedback) · [Updates](#updates) · [The new layout](#the-new-layout) · [Command line](#command-line) · [Deploy, updates and policies](#deploy-updates-and-policies) · [Privacy](#privacy) · [Building](#building) · [Changelog](#changelog) · [License](#license)
+
+## What's new in 3.2
+
+- **Version card.** The Start page and Home show the version you have, how it was installed and whether it is up to date, with **Update**, **What's new** and **Check now**.
+- **Checks every time it opens.** NotifyVice asks GitHub for a new version as soon as it opens, then every 6 hours. **Update** looks at the release again before it installs.
 
 ## What's new in 3.1
 
@@ -79,7 +84,8 @@ More in the [changelog](CHANGELOG.md).
 
 | Version | What it is |
 |---|---|
-| **3.1.0** | Add a tenant with one sign-in, and clean-up of expired messages in Intune, with the results kept |
+| **3.2.0** | A version card on the Start page and Home, and an update check every time NotifyVice opens |
+| 3.1.0 | Add a tenant with one sign-in, and clean-up of expired messages in Intune, with the results kept |
 | 3.0.0 | The look and shared parts of LogVice and TrackVice 3.0: themes, Settings, Help, updates, browser sign-in, a command palette and an optional new layout |
 | 0.0.2 | Test on this PC, and brands with a sender, an icon and a banner |
 | 0.0.1 | First version: compose, send, Sent results, several tenants |
@@ -266,8 +272,8 @@ gh attestation verify .\NotifyVice.msi -R Baldissera88/NotifyVice
 | Setting | Value |
 |---|---|
 | Install command | `msiexec /i NotifyVice.msi /qn` |
-| Uninstall command | `msiexec /x {30ACDAF6-2F37-4602-AD2E-865E53A1C7B3} /qn` |
-| Detection | MSI product code `{30ACDAF6-2F37-4602-AD2E-865E53A1C7B3}` (version 3.1.0) |
+| Uninstall command | `msiexec /x {A5F1203B-2ED7-48A3-A30E-373A076B4DD0} /qn` |
+| Detection | MSI product code `{A5F1203B-2ED7-48A3-A30E-373A076B4DD0}` (version 3.2.0) |
 | Upgrade code | `{EE9B8A6E-EA77-4DC9-AB06-16D2E6DB4A77}` (the same for every version) |
 
 Each new version has a new product code, listed in the [changelog](CHANGELOG.md) and in the release notes. Add the new version as an app that supersedes the earlier one, or deploy the MSI over it: it upgrades in place. Users without administrator rights cannot install an update from the status bar, so on managed devices deploy new versions with Intune or ConfigMgr and turn the update check off.

@@ -10,7 +10,7 @@ namespace NotifyVice
         public const string Repo = "Baldissera88/NotifyVice";
         public const string RepoUrl = "https://github.com/Baldissera88/NotifyVice";
         public const string Developer = "Daniel L. Baldissera";
-        public const string BuildDate = "16 December 2026";
+        public const string BuildDate = "17 December 2026";
 
         public static string Version
         {
