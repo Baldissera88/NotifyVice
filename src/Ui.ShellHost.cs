@@ -87,6 +87,7 @@ namespace NotifyVice
             shellPanel.Visible = false;
             shellPanel.Padding = new Padding(Dpi.S(20), Dpi.S(4), Dpi.S(20), Dpi.S(8));
             shellHome = new HomePage();
+            shellHome.VersionCard = NewVersionCard();
             shellHome.Visible = false;
             shellHead = new PageHead();
             shellPanel.Controls.Add(shellHome);

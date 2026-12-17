@@ -195,7 +195,7 @@ An app registration of your own needs the redirect URI `http://localhost` under 
 
 ## Updates
 
-Eight seconds after it starts, and then every 6 hours while it is open, NotifyVice asks GitHub for its latest release. When it is newer, the status bar says so with **Install**. NotifyVice downloads the files from GitHub only, checks them against the release's `SHA256SUMS.txt`, and installs them in one **Updating NotifyVice** window that shows each step. It waits while a message is being sent, resent, withdrawn or deleted, and offers no pre-releases. If an update fails, the window says why and has **Retry**, **Show the log** and **Release page**.
+A card at the top of the Start page and of Home shows the version you have and whether it is up to date. NotifyVice asks GitHub for its latest release as soon as it opens, and then every 6 hours while it is open. When it is newer, the card says so with **Update**, **What's new** and **Check now**, and the status bar says so with **Install**. **Update** looks at the release again before it installs. NotifyVice downloads the files from GitHub only, checks them against the release's `SHA256SUMS.txt`, and installs them in one **Updating NotifyVice** window that shows each step. It waits while a message is being sent, resent, withdrawn or deleted, and offers no pre-releases. If an update fails, the window says why and has **Retry**, **Show the log** and **Release page**.
 
 The check does not run as SYSTEM, in Windows PE, during Windows setup or the Autopilot Enrollment Status Page, or while a task sequence runs. Turn it off under Settings > Updates, or for everyone with the policy `DisableUpdateCheck`.
 

@@ -118,7 +118,9 @@ A checklist for NotifyVice 3.0.0 against a real Intune tenant. Test in a tenant 
 
 ## 12. Updates and the MSI
 
-- [ ] With a newer release on GitHub: about 8 seconds after start the status bar says a new version is out, with **Install**
+- [ ] With a newer release on GitHub: at once after start the card on the Start page and on Home says "<version> is ready" with **Update**, **What's new** and **Check now**, and the status bar says a new version is out, with **Install**
+- [ ] The card shows "Up to date, checked at <time>" when there is nothing newer, "GitHub could not be reached" with **Check again** with no network, and "Updates are managed by your organization" with `DisableUpdateCheck` = 1
+- [ ] **Update** on the card looks at the release again and installs what it finds; **Check now** in Settings shows its answer on the card when Home is open
 - [ ] **Install** shows the update dialog with release notes. Install again: the **Updating NotifyVice** window shows five steps, Windows asks for administrator rights once, and NotifyVice opens again in the new version
 - [ ] Start an update while a message is being sent: it says it installs when the send has finished
 - [ ] A failed update (refuse the administrator prompt): the window names the error, the install log path, and has **Retry**, **Show the log** and **Release page**

@@ -574,7 +574,7 @@ namespace NotifyVice
             bool off = NotifyPolicy.IsOn(NotifyPolicy.Live, NotifyPolicy.DisableUpdateCheck);
             Toggle check = new Toggle();
             check.On = !off && Prefs.GetBool("UpdateCheck", true);
-            check.Changed += Safe.Wrap(delegate { Prefs.SetBool("UpdateCheck", check.On); });
+            check.Changed += Safe.Wrap(delegate { Prefs.SetBool("UpdateCheck", check.On); if (UpdatesUi.SettingChanged != null) UpdatesUi.SettingChanged(); });
             SettingRow crow = new SettingRow(Glyphs3.Globe, "Check for updates", null, check);
             if (off) Lock(crow);
             l.Add(Bind("updatecheck", crow));

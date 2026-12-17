@@ -63,7 +63,7 @@ The pictures in `README.md` and `docs/GUIDE.md` come from the app itself, with a
 NotifyVice.exe --demo --theme vice --size 1400x860 --page compose --shot docs/images/compose-vice.png
 ```
 
-The pictures the README uses are `welcome-vice.png` (`--page welcome`), `compose-vice.png` (`--page compose`), `sent-vice.png` (`--page sent`), `settings-vice.png` (`--page settings`), `newlayout-vice.png` (`--layout new --page home`) and `palette-vice.png` (`--page palette`). The other pages are `devices`, `activity`, `about`, `shortcuts`, `commandline` and `whatsnew`. Use `--theme light` and `--theme terminal` for the other themes. A run with `--shot` saves nothing to the registry and makes no update check. Look at each picture before you commit it, and remove pictures that no page links to.
+The pictures the README uses are `welcome-vice.png` (`--page welcome`), `compose-vice.png` (`--page compose`), `sent-vice.png` (`--page sent`), `settings-vice.png` (`--page settings`), `newlayout-vice.png` (`--layout new --page home`) and `palette-vice.png` (`--page palette`). The other pages are `devices`, `activity`, `about`, `shortcuts`, `commandline` and `whatsnew`. Use `--theme light` and `--theme terminal` for the other themes. A run with `--shot` saves nothing to the registry and makes no update check; `--update available` (or `uptodate`, `noinstall`, `checking`, `failed`, `off`, `managed`) sets the version card. Look at each picture before you commit it, and remove pictures that no page links to.
 
 ## Before a release: checklist
 

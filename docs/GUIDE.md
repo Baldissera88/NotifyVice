@@ -198,7 +198,7 @@ A mark shows on each setting you changed, and **Reset** puts back the defaults o
 
 ## Updates
 
-Eight seconds after it opens, and then every 6 hours while it stays open, NotifyVice asks GitHub (`api.github.com`) for its latest release. When it is newer, the status bar says so with **Install** and **Details**. Pre-releases are not offered, and a release is offered only when its files are attached.
+The card at the top of the Start page (and of Home in the new layout) shows the version you have, how it was installed, and whether it is up to date. NotifyVice asks GitHub (`api.github.com`) for its latest release as soon as it opens, and then every 6 hours while it stays open. When a newer one is out, the card says "3.2.0 is ready" with **Update**, **What's new** and **Check now**, and the status bar says so with **Install** and **Details**. **Update** looks at the release again before it installs, so a release whose files were added after it was published still installs. When GitHub cannot be reached, the card says so with **Check again**. With the policy `DisableUpdateCheck` it says "Updates are managed by your organization". Pre-releases are not offered, and a release is offered only when its files are attached.
 
 1. Select **Install** in the status bar, or in Settings > Updates. A window shows the version you have, the new one and the release notes. Select **Install** again.
 2. NotifyVice downloads `SHA256SUMS.txt` and the MSI (or the exe, for a copy run from a folder) from that release on `github.com`, to a new folder under `%LOCALAPPDATA%\NotifyVice\Updates`. It follows redirects only to GitHub's own hosts.
@@ -212,7 +212,7 @@ Eight seconds after it opens, and then every 6 hours while it stays open, Notify
 
 **It waits.** An update is not installed while a message is being sent, sent again, withdrawn or deleted: "NotifyVice installs the update when the send has finished." There is no check, and no install, when NotifyVice runs as SYSTEM, in Windows PE, during Windows setup or the Autopilot Enrollment Status Page, while a task sequence runs, or with `--shot`.
 
-**Settings > Updates** turns the check on or off and has **Check now**. The policy `DisableUpdateCheck` turns the check off for everyone. Both calls use the Windows proxy settings.
+**Settings > Updates** turns the check on or off and has **Check now**; the card shows the answer when the Start page or Home is open. The policy `DisableUpdateCheck` turns the check off for everyone. Both calls use the Windows proxy settings.
 
 NotifyVice 0.0.2 has no update check: install 3.0.0 with the MSI or replace the exe once.
 
@@ -294,6 +294,7 @@ Options for the window, for one run:
 | `--shot <file.png>` | Save a picture of the window and exit. It saves no settings and makes no update check |
 | `--size <WxH>` | The size of the picture |
 | `--page <name>` | The page to show: welcome, compose, devices, sent, activity, settings, about, shortcuts, commandline, whatsnew, palette or home |
+| `--update <state>` | The state of the version card in a picture, with no check: uptodate, available, noinstall, checking, failed, off or managed |
 
 Use `--shot` with `--demo`. Help > **Command line** shows the same list.
 
@@ -346,6 +347,6 @@ NotifyVice sends your messages to your own Intune tenant through Microsoft Graph
 | What | When | Where to | Turn it off |
 |---|---|---|---|
 | Messages, devices, groups and results | After you sign in | `graph.microsoft.com`, your tenant | Do not sign in |
-| Update check | Eight seconds after start and every 6 hours | `api.github.com`. An update you install comes from `github.com` | Settings > Updates, or the policy `DisableUpdateCheck` |
+| Update check | At start and every 6 hours | `api.github.com`. An update you install comes from `github.com` | Settings > Updates, or the policy `DisableUpdateCheck` |
 | Anonymous usage data | Once a day, only after you turned it on | The author, over HTTPS | Settings > Data and privacy, or the policy `DisableUsageData` |
 | Report a problem, Suggest a feature | Only when you send it | GitHub, or an e-mail to the author | Do not send. A page shows the text first |

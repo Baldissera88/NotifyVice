@@ -285,6 +285,7 @@ namespace NotifyVice
         FlatButton tryNew;
         WelcomeHead head;
         WelcomeCard first;
+        Vice.Shared.VersionCard versionCard;
 
         public StartPage()
         {
@@ -294,6 +295,20 @@ namespace NotifyVice
             DoubleBuffered = true;
             Controls.Add(col);
             Resize += delegate { Relayout(); };
+        }
+
+        // The installed version and the update check, under the headline. Set once by the window.
+        public Vice.Shared.VersionCard VersionCard
+        {
+            get { return versionCard; }
+            set
+            {
+                if (versionCard != null || value == null) return;
+                versionCard = value;
+                versionCard.Relayout += delegate { Relayout(); };
+                col.Controls.Add(versionCard);
+                Relayout();
+            }
         }
 
         public void Fill(Content c)
@@ -405,6 +420,7 @@ namespace NotifyVice
             foreach (Control c in items) c.Dispose();
             items.Clear();
             col.Controls.Clear();
+            if (versionCard != null) col.Controls.Add(versionCard);
             tryNew = null;
             head = null;
             first = null;
@@ -466,7 +482,18 @@ namespace NotifyVice
                     continue;
                 }
                 int ch = Measure(c, w);
-                if (c is WelcomeHead) { c.SetBounds(0, y, w, ch); y += ch + Dpi.S(24); continue; }
+                if (c is WelcomeHead)
+                {
+                    c.SetBounds(0, y, w, ch);
+                    y += ch + Dpi.S(24);
+                    if (versionCard != null && versionCard.Visible)
+                    {
+                        int vh = versionCard.Measure(w);
+                        versionCard.SetBounds(0, y, w, vh);
+                        y += vh + Dpi.S(24);
+                    }
+                    continue;
+                }
                 if ("section".Equals(c.Tag)) y += Dpi.S(8);
                 if (c is FlowLayoutPanel) y += Dpi.S(8);
                 c.SetBounds(0, y, w, ch);
@@ -486,6 +513,7 @@ namespace NotifyVice
             ForeColor = t.Text;
             col.BackColor = t.Bg;
             foreach (Control c in items) Recolor(c, t);
+            if (versionCard != null) versionCard.Invalidate();
             Invalidate(true);
         }
 
@@ -522,6 +550,7 @@ namespace NotifyVice
             startPage.Visible = false;
             startPage.Chosen += delegate (string id) { Safe.Run(delegate { StartChoice(id); }); };
             startPage.SentChosen += delegate (Sent s) { Safe.Run(delegate { OpenFromStart(s); }); };
+            startPage.VersionCard = NewVersionCard();
             startPage.TryNewClicked += delegate { Safe.Run(delegate { TryNewLayout(); }); };
             startPage.Closed += delegate { Safe.Run(delegate { CloseWelcome(); }); };
             // Any tab leaves the start page, also the one that is selected already.

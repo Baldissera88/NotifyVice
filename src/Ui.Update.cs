@@ -18,6 +18,8 @@ namespace NotifyVice
         public static UpdateInfo Demo;
         // Set for a --shot run: no check, no install. A run that cannot write settings counts as one.
         public static bool Screenshot;
+        // Set by the main window: a change of the setting Check for updates, for the version card.
+        public static Action SettingChanged;
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
@@ -268,7 +270,7 @@ namespace NotifyVice
         bool updInstalling;
         // Set by the worker before it closes the update window when the helper took over, so it is never read too early.
         volatile bool updHandedOff;
-        System.Windows.Forms.Timer updTimer, updIdle;
+        System.Windows.Forms.Timer updIdle;
 
         void UpdOnUi(MethodInvoker a)
         {
@@ -280,7 +282,7 @@ namespace NotifyVice
             catch (InvalidOperationException) { }
         }
 
-        // About 8 seconds after the window is shown, then every 6 hours while NotifyVice is open.
+        // Right after the window is shown, then every 6 hours while NotifyVice is open.
         partial void InitUpdates()
         {
             Updates.Gate = UpdatesUi.CheckBlocked;
@@ -310,18 +312,10 @@ namespace NotifyVice
                     once.Start();
                 }
             }
-            updTimer = new System.Windows.Forms.Timer();
-            updTimer.Interval = (int)Updates.FirstCheckAfter.TotalMilliseconds;
-            updTimer.Tick += Safe.Wrap(delegate
-            {
-                updTimer.Interval = (int)Updates.CheckEvery.TotalMilliseconds;
-                if (!Updates.Enabled || updInstalling || updWaiting != null) return;
-                Updates.CheckAsync(delegate (UpdateInfo r) { UpdOnUi(delegate { UpdFound(r); }); });
-            });
-            updTimer.Start();
+            // At once when the window is shown, then every 6 hours, one check at a time: the version card runs them and shows the answer.
+            Shown += Safe.Wrap(delegate { OpenVersionCard(); });
             FormClosed += delegate
             {
-                if (updTimer != null) updTimer.Stop();
                 if (updIdle != null) updIdle.Stop();
             };
         }
@@ -329,6 +323,8 @@ namespace NotifyVice
         // Check now, from Settings or the Help menu: asks GitHub and says what it found.
         partial void CheckForUpdatesNow()
         {
+            // With the card in view, the answer shows on the card.
+            if (VersionCardVisible && Updates.Blocked == null) { versionDriver.Model.CheckNow(); return; }
             string blocked = Updates.Blocked;
             if (blocked != null)
             {
@@ -349,6 +345,7 @@ namespace NotifyVice
                 return;
             }
             UpdatesUi.Last = r;
+            if (versionDriver != null) versionDriver.Model.Learned(VersionHost.ToCard(r));
             if (!r.Newer)
             {
                 MessageBox.Show(this, "You have the latest version, NotifyVice " + AppInfo.Version + ".", "Update NotifyVice", MessageBoxButtons.OK, MessageBoxIcon.Information);

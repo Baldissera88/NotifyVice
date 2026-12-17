@@ -448,6 +448,7 @@ namespace NotifyVice
         readonly WaitingCard cWaiting = new WaitingCard();
         readonly HomeCard[] cards;
         string signature = "";
+        Vice.Shared.VersionCard versionCard;
 
         public HomePage()
         {
@@ -464,6 +465,20 @@ namespace NotifyVice
             Controls.Add(col);
             Resize += delegate { Relayout(); };
             ThemedScroll.Attach(this, delegate { return Theme; });
+        }
+
+        // The installed version and the update check, above the cards. Set once by the window.
+        public Vice.Shared.VersionCard VersionCard
+        {
+            get { return versionCard; }
+            set
+            {
+                if (versionCard != null || value == null) return;
+                versionCard = value;
+                versionCard.Relayout += delegate { Relayout(); };
+                col.Controls.Add(versionCard);
+                Relayout();
+            }
         }
 
         public override string Id { get { return ShellPlaces.Home; } }
@@ -507,6 +522,7 @@ namespace NotifyVice
             base.ApplyTheme(t);
             col.BackColor = t.Bg;
             foreach (HomeCard c in cards) c.ApplyTheme(t);
+            if (versionCard != null) versionCard.Invalidate();
         }
 
         // Two columns in a wide window, one in a narrow one.
@@ -528,9 +544,16 @@ namespace NotifyVice
         int Place(int w, int gap, bool set)
         {
             bool two = w >= Dpi.S(860);
+            int top = 0;
+            if (versionCard != null && versionCard.Visible)
+            {
+                int vh = versionCard.Measure(w);
+                if (set) versionCard.SetBounds(0, 0, w, vh);
+                top = vh + gap;
+            }
             if (!two)
             {
-                int y = 0;
+                int y = top;
                 foreach (HomeCard c in cards)
                 {
                     int h = c.Measure(w);
@@ -544,12 +567,12 @@ namespace NotifyVice
             int h2 = Math.Max(cLast.Measure(cw), cWaiting.Measure(cw));
             if (set)
             {
-                cTenant.SetBounds(0, 0, cw, h1);
-                cQuick.SetBounds(cw + gap, 0, w - cw - gap, h1);
-                cLast.SetBounds(0, h1 + gap, cw, h2);
-                cWaiting.SetBounds(cw + gap, h1 + gap, w - cw - gap, h2);
+                cTenant.SetBounds(0, top, cw, h1);
+                cQuick.SetBounds(cw + gap, top, w - cw - gap, h1);
+                cLast.SetBounds(0, top + h1 + gap, cw, h2);
+                cWaiting.SetBounds(cw + gap, top + h1 + gap, w - cw - gap, h2);
             }
-            return h1 + gap + h2;
+            return top + h1 + gap + h2;
         }
     }
 }

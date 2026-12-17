@@ -23,6 +23,8 @@ namespace NotifyVice
         // A page of --page, in lower case, or null.
         public string Page;
         public string Select;
+        // The state of the version card in a picture (VersionHost.ShotStates), or null.
+        public string UpdateState;
         // The options that were not understood, as written, such as "--x".
         public readonly List<string> Ignored = new List<string>();
         // What the window says in its status bar about them.
@@ -30,7 +32,7 @@ namespace NotifyVice
 
         public static readonly string[] Pages = { "welcome", "compose", "devices", "sent", "activity", "settings", "about", "shortcuts", "commandline", "whatsnew", "palette", "home" };
 
-        static readonly string[] WithValue = { "--theme", "--layout", "--shot", "--size", "--page", "--select" };
+        static readonly string[] WithValue = { "--theme", "--layout", "--shot", "--size", "--page", "--select", VersionHost.StateArg };
         static readonly string[] Flags = { "--demo", "--fold" };
 
         public bool HasSize
@@ -188,6 +190,11 @@ namespace NotifyVice
                     break;
                 case "--select":
                     Select = value;
+                    break;
+                case VersionHost.StateArg:
+                    string us = value.Trim().ToLowerInvariant();
+                    if (Array.IndexOf(VersionHost.ShotStates, us) >= 0) UpdateState = us;
+                    else Ignore(key, "use " + string.Join(", ", VersionHost.ShotStates));
                     break;
             }
         }
